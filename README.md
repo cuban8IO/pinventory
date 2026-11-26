@@ -7,6 +7,7 @@ Kleine Lagerverwaltung für Elektronik-Bauteile – Blazor Web-App (.NET 10) mit
 - **Schnellerfassung** zum Einlagern am Stück – komplett per Tastatur (siehe unten)
 - **Bauformen** als Auswahlliste – ca. 125 Standard-Gehäuse (0201–2512, SOT, SOIC, QFN, DIP, TO, Axial …) sind vorab angelegt und unter *Bauformen* erweiterbar
 - **Kategorie-Eigenschaften** wie Vorwärtsspannung bei Dioden oder R_DS(on) bei MOSFETs – erscheinen automatisch, sobald die Kategorie gewählt ist (siehe unten)
+- **Mouser-Suche**: Teilenummer tippen, `F2` – Hersteller, Beschreibung, Datenblatt und Bauform werden übernommen (siehe unten)
 - **Bauteile** mit Name, Wert, Bauform, Hersteller, Teilenummer, Menge, Mindestbestand, Datenblatt-Link und Notizen
 - **Kategorien** und **Lagerorte** beliebig verschachtelt (z.B. *Regal A › Sortimentskasten 2 › Fach 14*)
 - **Schnellsuche** über alle Felder – mehrere Wörter werden kombiniert (`10k 0805`)
@@ -45,6 +46,24 @@ Unter **Kategorien** → Symbol *Regler* (🎚) legt man fest, welche Eigenschaf
 Eigenschaften werden an Unterkategorien vererbt. Für gängige Kategorien (Widerstände, Kondensatoren, Dioden,
 Transistoren, MOSFETs, LEDs, Spannungsregler …) sind Startwerte angelegt.
 Filtert man die Bauteilliste nach einer Kategorie, werden ihre Eigenschaften als Spalten angezeigt.
+
+## Mouser-Suche
+
+In der Schnellerfassung und im Bauteil-Formular: Teilenummer oder Stichwort ins Feld *Name* tippen, dann `F2`
+(oder 🔍 am Feld). Im Dialog: `Enter` sucht bzw. übernimmt, `↑` `↓` wählt einen Treffer, `Esc` bricht ab.
+
+Übernommen werden Name/Teilenummer, Hersteller, Beschreibung, Datenblatt-Link, die Mouser-Bestellnummer (in den Notizen)
+und – wenn erkennbar – die Bauform. Mouser liefert das Gehäuse nicht als eigenes Feld; es wird aus Beschreibung und
+Bildname erkannt (z.B. `PDIP-16` → *DIP-16*, `SO16` → *SOIC-16*). Klappt das nicht, springt der Cursor ins Feld *Bauform*.
+
+**Einrichtung (einmalig):** Kostenlosen API-Schlüssel für die *Search API* unter <https://www.mouser.com/apihome> beantragen
+und lokal hinterlegen – er landet so nicht im Repository:
+
+```powershell
+dotnet user-secrets set "Mouser:ApiKey" "DEIN-SCHLÜSSEL" --project src/Pinventory
+```
+
+Limits von Mouser: 30 Abfragen pro Minute, 1.000 pro Tag. Gleiche Suchen werden einen Tag lang zwischengespeichert.
 
 ## Starten
 

@@ -1,0 +1,199 @@
+@* Mouser-Suche: Enter sucht, ↑↓ wählt einen Treffer, Enter übernimmt ihn, Esc bricht ab. *@
+@inject MouserClient Mouser
+
+<MudDialog>
+    <TitleContent>
+        <div class="d-flex align-center gap-2">
+            <MudIcon Icon="@Icons.Material.Filled.TravelExplore" Color="Color.Primary" />
+            <MudText Typo="Typo.h6">Bei Mouser suchen</MudText>
+        </div>
+    </TitleContent>
+    <DialogContent>
+        <MudTextField T="string" @ref="queryField" Value="query" ValueChanged="v => query = v ?? string.Empty" Immediate="true"
+                      Placeholder="Teilenummer oder Stichwort, z.B. 74hc165" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" OnAdornmentClick="SearchAsync"
+                      OnKeyDown="OnKeyDown" autocomplete="off" AutoFocus="true" />
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1 mb-2">
+            <kbd>Enter</kbd> suchen / übernehmen · <kbd>↑</kbd><kbd>↓</kbd> Treffer wählen · <kbd>Esc</kbd> abbrechen
+        </MudText>
+
+        @if (loading)
+        {
+            <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" />
+        }
+        @if (error is not null)
+        {
+            <MudAlert Severity="Severity.Warning" Dense="true" Class="mb-2">@error</MudAlert>
+        }
+        @if (searched && !loading && error is null && parts.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">Keine Treffer für „@lastQuery“.</MudAlert>
+        }
+
+        @if (parts.Count > 0)
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                @parts.Count von @total Treffern@(total > parts.Count ? " – für weniger Treffer genauer suchen" : "")
+            </MudText>
+            <div class="mouser-results">
+                @for (var i = 0; i < parts.Count; i++)
+                {
+                    var index = i;
+                    var p = parts[i];
+                    var package = PackageMatcher.Find(Packages, p);
+                    <div class="mouser-result @(index == selected ? "selected" : "")" @key="p.MouserPartNumber"
+                         @onclick="() => Pick(index)" @onmouseenter="() => selected = index" id="@($"mouser-{index}")">
+                        @if (!string.IsNullOrEmpty(p.ImageUrl))
+                        {
+                            <img src="@p.ImageUrl" alt="" loading="lazy" />
+                        }
+                        else
+                        {
+                            <div class="mouser-noimg"><MudIcon Icon="@Icons.Material.Filled.Memory" Size="Size.Small" /></div>
+                        }
+                        <div class="flex-grow-1" style="min-width: 0">
+                            <div class="d-flex align-center gap-2 flex-wrap">
+                                <b>@p.ManufacturerPartNumber</b>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@p.Manufacturer</MudText>
+                                @if (package is not null)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@package.Name</MudChip>
+                                }
+                                @if (IsObsolete(p))
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">@p.LifecycleStatus</MudChip>
+                                }
+                            </div>
+                            <MudText Typo="Typo.body2" Class="text-truncate">@p.Description</MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                @p.Availability @(p.Price is null ? "" : $"· ab {p.Price}")
+                            </MudText>
+                        </div>
+                        @if (!string.IsNullOrEmpty(p.ProductUrl))
+                        {
+                            <MudTooltip Text="Bei Mouser öffnen">
+                                <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" Href="@p.ProductUrl" Target="_blank"
+                                               tabindex="-1" @onclick:stopPropagation="true" />
+                            </MudTooltip>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(parts.Count == 0)" OnClick="() => Pick(selected)">
+            Übernehmen
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    [Parameter] public string InitialQuery { get; set; } = "";
+    [Parameter] public IReadOnlyCollection<Package> Packages { get; set; } = [];
+
+    private MudTextField<string> queryField = default!;
+    private string query = "";
+    private string lastQuery = "";
+    private bool loading;
+    private bool searched;
+    private string? error;
+    private List<MouserPart> parts = [];
+    private int total;
+    private int selected;
+
+    /// <summary>Öffnet den Dialog und liefert den gewählten Treffer (oder null bei Abbruch).</summary>
+    public static async Task<MouserPart?> ShowAsync(IDialogService dialogs, string? query, IReadOnlyCollection<Package> packages)
+    {
+        var parameters = new DialogParameters<MouserSearchDialog>
+        {
+            { x => x.InitialQuery, query?.Trim() ?? "" },
+            { x => x.Packages, packages },
+        };
+        // DefaultFocus.None: sonst setzt MudBlazor den Fokus auf den Dialog selbst und Enter landet nicht im Suchfeld.
+        var options = new DialogOptions
+        {
+            MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true, CloseButton = true,
+            DefaultFocus = DefaultFocus.None,
+        };
+        var dialog = await dialogs.ShowAsync<MouserSearchDialog>("Bei Mouser suchen", parameters, options);
+        var result = await dialog.Result;
+        return result is { Canceled: false, Data: MouserPart part } ? part : null;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        query = InitialQuery;
+        if (query.Trim().Length >= 2) await SearchAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        // Suchfeld behält den Fokus – so funktionieren Enter und ↑↓ ohne Maus.
+        if (firstRender) await queryField.FocusAsync();
+    }
+
+    private static bool IsObsolete(MouserPart p) =>
+        p.LifecycleStatus is { } s && (s.Contains("Obsolete", StringComparison.OrdinalIgnoreCase)
+                                      || s.Contains("End of Life", StringComparison.OrdinalIgnoreCase)
+                                      || s.Contains("Not Recommended", StringComparison.OrdinalIgnoreCase));
+
+    private async Task SearchAsync()
+    {
+        var q = query.Trim();
+        if (q.Length < 2 || loading) return;
+        loading = true;
+        error = null;
+        StateHasChanged();
+        try
+        {
+            var result = await Mouser.SearchAsync(q);
+            error = result.Error;
+            // Exakte Teilenummern zuerst, dann solche, die mit dem Suchbegriff beginnen.
+            parts = result.Parts
+                .OrderBy(p => p.ManufacturerPartNumber.Equals(q, StringComparison.OrdinalIgnoreCase) ? 0
+                            : p.ManufacturerPartNumber.Contains(q, StringComparison.OrdinalIgnoreCase) ? 1 : 2)
+                .ToList();
+            total = result.Total;
+            selected = 0;
+            lastQuery = q;
+            searched = true;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case "Enter":
+                // Neuer Suchbegriff → suchen, sonst markierten Treffer übernehmen.
+                if (query.Trim() != lastQuery || parts.Count == 0) await SearchAsync();
+                else Pick(selected);
+                break;
+            case "ArrowDown" when parts.Count > 0:
+                selected = Math.Min(parts.Count - 1, selected + 1);
+                await ScrollToSelectedAsync();
+                break;
+            case "ArrowUp" when parts.Count > 0:
+                selected = Math.Max(0, selected - 1);
+                await ScrollToSelectedAsync();
+                break;
+        }
+    }
+
+    private async Task ScrollToSelectedAsync() =>
+        await JS.InvokeVoidAsync("pinventory.scrollIntoView", $"mouser-{selected}");
+
+    private void Pick(int index)
+    {
+        if (index >= 0 && index < parts.Count) Dialog.Close(DialogResult.Ok(parts[index]));
+    }
+}

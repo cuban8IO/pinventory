@@ -1,6 +1,8 @@
 @page "/parts/quick"
 @inject IDbContextFactory<PinventoryDbContext> DbFactory
 @inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject MouserClient Mouser
 
 <PageTitle>Schnellerfassung · Pinventory</PageTitle>
 
@@ -49,7 +51,10 @@ else
             <MudGrid Spacing="2" @key="rowVersion">
                 <MudItem xs="12" md="4">
                     <MudTextField @bind-Value="name" @ref="nameField" Label="@Label("Name *", K.Name)" Immediate="true"
-                                  Variant="Variant.Outlined" Margin="Margin.Dense" autocomplete="off" list="dl-names" />
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" autocomplete="off" list="dl-names"
+                                  Adornment="@(Mouser.IsConfigured ? Adornment.End : Adornment.None)"
+                                  AdornmentIcon="@Icons.Material.Filled.TravelExplore" AdornmentAriaLabel="Bei Mouser suchen (F2)"
+                                  OnAdornmentClick="OpenMouserAsync" />
                 </MudItem>
                 <MudItem xs="6" md="2">
                     <MudTextField @bind-Value="value" @ref="valueField" Label="@Label("Wert", K.Value)" Immediate="true"
@@ -95,8 +100,22 @@ else
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">
                         <kbd>Tab</kbd> nächstes Feld · <kbd>Enter</kbd> einlagern · <kbd>Esc</kbd> Zeile leeren ·
                         <kbd>↑</kbd><kbd>↓</kbd> Menge ändern / Bauform wählen
+                        @if (Mouser.IsConfigured)
+                        {
+                            <span> · <kbd>F2</kbd> bei Mouser suchen</span>
+                        }
                     </MudText>
                 </MudItem>
+
+                @if (mouserNumber is not null)
+                {
+                    <MudItem xs="12">
+                        <MudText Typo="Typo.caption" Color="Color.Primary">
+                            <MudIcon Icon="@Icons.Material.Filled.TravelExplore" Size="Size.Small" Style="vertical-align: middle" />
+                            Von Mouser übernommen: @mouserNumber@(datasheetUrl is null ? "" : " · Datenblatt-Link ✓")
+                        </MudText>
+                    </MudItem>
+                }
 
                 <MudItem xs="12" Class="d-flex flex-wrap align-center gap-1">
                     <MudText Typo="Typo.caption" Class="mr-1">
@@ -237,6 +256,13 @@ else
     private string? partNumber;
     private Dictionary<int, string?> attributeInputs = [];
 
+    // Aus der Mouser-Suche übernommen (kein eigenes Eingabefeld in der Zeile).
+    private string? datasheetUrl;
+    private string? mouserNumber;
+
+    /// <summary>Feld, das nach dem nächsten Rendern den Fokus bekommt (z.B. nach der Mouser-Suche).</summary>
+    private string? focusKeyPending;
+
     // Standardmäßig behalten: nichts. Für Serien (z.B. Widerstände) Name, Bauform, Menge anpinnen.
     private readonly HashSet<string> pinned = [];
 
@@ -302,6 +328,13 @@ else
             if (categoryId is null && locationId is null) await categoryField.FocusAsync();
             else await nameField.FocusAsync();
         }
+        else if (focusKeyPending is not null)
+        {
+            var key = focusKeyPending;
+            focusKeyPending = null;
+            focusRowPending = false;
+            await FocusFieldAsync(key);
+        }
         else if (focusRowPending)
         {
             focusRowPending = false;
@@ -357,9 +390,43 @@ else
         if (!pinned.Remove(key)) pinned.Add(key);
     }
 
-    private void OnFormKeyDown(KeyboardEventArgs e)
+    private async Task OnFormKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Escape") ResetRow();
+        else if (e.Key == "F2") await OpenMouserAsync();
+    }
+
+    /// <summary>
+    /// Sucht den eingegebenen Namen (bzw. die Teilenummer) bei Mouser und übernimmt den gewählten Treffer:
+    /// Name, Hersteller, Teilenummer, Beschreibung, Datenblatt und – wenn erkennbar – die Bauform.
+    /// </summary>
+    private async Task OpenMouserAsync()
+    {
+        if (!Mouser.IsConfigured)
+        {
+            Snackbar.Add("Kein Mouser-API-Schlüssel hinterlegt – siehe README.", Severity.Warning);
+            return;
+        }
+
+        var part = await MouserSearchDialog.ShowAsync(Dialogs, Clean(name) ?? Clean(partNumber), packages);
+        if (part is null)
+        {
+            focusKeyPending = K.Name;
+            return;
+        }
+
+        name = part.ManufacturerPartNumber;
+        partNumber = part.ManufacturerPartNumber;
+        manufacturer = part.Manufacturer;
+        description = part.Description;
+        datasheetUrl = part.DataSheetUrl;
+        mouserNumber = part.MouserPartNumber;
+        var package = PackageMatcher.Find(packages, part);
+        if (package is not null) packageId = package.Id;
+
+        // Zeile neu aufbauen (Felder zeigen die neuen Werte) und weiter zur Bauform bzw. Menge.
+        rowVersion++;
+        focusKeyPending = packageId is null ? K.Package : K.Quantity;
     }
 
     /// <summary>Leert alle nicht angepinnten Felder, baut die Zeile neu auf und setzt danach den Fokus.</summary>
@@ -367,6 +434,8 @@ else
     {
         rowVersion++;
         focusRowPending = true;
+        datasheetUrl = null;
+        mouserNumber = null;
         if (!pinned.Contains(K.Name)) name = null;
         if (!pinned.Contains(K.Value)) value = null;
         if (!pinned.Contains(K.Package)) packageId = null;
@@ -380,9 +449,11 @@ else
     }
 
     /// <summary>Springt in das erste nicht angepinnte Feld – bei einer Widerstandsserie also direkt in "Wert".</summary>
-    private async Task FocusFirstFreeFieldAsync()
+    private Task FocusFirstFreeFieldAsync() =>
+        FocusFieldAsync(PinOptions.Select(o => o.Key).FirstOrDefault(k => !pinned.Contains(k)) ?? K.Name);
+
+    private async Task FocusFieldAsync(string target)
     {
-        var target = PinOptions.Select(o => o.Key).FirstOrDefault(k => !pinned.Contains(k)) ?? K.Name;
         switch (target)
         {
             case K.Name: await nameField.FocusAsync(); break;
@@ -453,6 +524,8 @@ else
                     Description = Clean(description),
                     Manufacturer = Clean(manufacturer),
                     PartNumber = Clean(partNumber),
+                    DatasheetUrl = datasheetUrl,
+                    Notes = mouserNumber is null ? null : $"Mouser: {mouserNumber}",
                     CategoryId = categoryId,
                     StorageLocationId = locationId,
                 };

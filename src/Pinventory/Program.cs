@@ -3,6 +3,7 @@ using MudBlazor;
 using MudBlazor.Services;
 using Pinventory.Components;
 using Pinventory.Data;
+using Pinventory.Services;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -14,6 +15,15 @@ builder.Services.AddMudServices(config =>
     config.SnackbarConfiguration.PositionClass = Defaults.Classes.Position.BottomRight;
     config.SnackbarConfiguration.VisibleStateDuration = 3000;
     config.SnackbarConfiguration.ShowCloseIcon = true;
+});
+
+// Mouser-Schlüssel aus den User-Secrets – auch außerhalb der Entwicklungsumgebung (lokale App).
+builder.Configuration.AddUserSecrets<Program>(optional: true);
+builder.Services.Configure<MouserOptions>(builder.Configuration.GetSection("Mouser"));
+builder.Services.AddHttpClient<MouserClient>(client =>
+{
+    client.BaseAddress = new Uri("https://api.mouser.com/api/v1/");
+    client.Timeout = TimeSpan.FromSeconds(15);
 });
 
 builder.Services.AddDbContextFactory<PinventoryDbContext>(options =>

@@ -5,6 +5,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject IJSRuntime JS
+@inject MouserClient Mouser
 
 <PageTitle>@(IsNew ? "Neues Bauteil" : model?.Name) · Pinventory</PageTitle>
 
@@ -23,14 +24,18 @@ else if (model is null)
 }
 else
 {
-    <EditForm Model="model" OnValidSubmit="SaveAsync">
+    <EditForm Model="model" OnValidSubmit="SaveAsync" @onkeydown="OnFormKeyDown">
         <DataAnnotationsValidator />
 
-        <MudPaper Outlined="true" Class="pa-4" Style="max-width: 64rem">
+        <MudPaper Outlined="true" Class="pa-4" Style="max-width: 64rem" @key="formVersion">
             <MudGrid Spacing="3">
                 <MudItem xs="12" md="8">
-                    <MudTextField @bind-Value="model.Name" For="() => model.Name" Label="Name" Required="true"
-                                  Placeholder="z.B. Widerstand 10kΩ, BC547, ATmega328P" Variant="Variant.Outlined" AutoFocus="true" />
+                    <MudTextField @bind-Value="model.Name" For="() => model.Name" Label="Name" Required="true" Immediate="true"
+                                  Placeholder="z.B. Widerstand 10kΩ, BC547, ATmega328P" Variant="Variant.Outlined" AutoFocus="true"
+                                  Adornment="@(Mouser.IsConfigured ? Adornment.End : Adornment.None)"
+                                  AdornmentIcon="@Icons.Material.Filled.TravelExplore" AdornmentAriaLabel="Bei Mouser suchen (F2)"
+                                  OnAdornmentClick="OpenMouserAsync"
+                                  HelperText="@(Mouser.IsConfigured ? "F2 oder 🔍: Daten bei Mouser nachschlagen" : null)" />
                 </MudItem>
                 <MudItem xs="12" md="4">
                     <MudSelect T="int?" Value="model.CategoryId" ValueChanged="OnCategoryChanged" Label="Kategorie" Variant="Variant.Outlined"
@@ -78,7 +83,7 @@ else
                                      Variant="Variant.Outlined" MaxItems="20" />
                 </MudItem>
                 <MudItem xs="12" sm="6" md="3">
-                    <MudTextField @bind-Value="model.PartNumber" For="() => model.PartNumber" Label="Teilenummer (MPN)" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="model.PartNumber" For="() => model.PartNumber" Label="Teilenummer (MPN)" Immediate="true" Variant="Variant.Outlined" />
                 </MudItem>
 
                 @if (applicable.Count > 0)
@@ -237,6 +242,42 @@ else
             : source.Where(v => v.Contains(text, StringComparison.CurrentCultureIgnoreCase)));
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    /// <summary>Erhöht sich bei Mouser-Übernahme → Felder werden neu aufgebaut und zeigen die neuen Werte.</summary>
+    private int formVersion;
+
+    private async Task OnFormKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "F2") await OpenMouserAsync();
+    }
+
+    /// <summary>Sucht Name bzw. Teilenummer bei Mouser und übernimmt den gewählten Treffer ins Formular.</summary>
+    private async Task OpenMouserAsync()
+    {
+        if (model is null) return;
+        if (!Mouser.IsConfigured)
+        {
+            Snackbar.Add("Kein Mouser-API-Schlüssel hinterlegt – siehe README.", Severity.Warning);
+            return;
+        }
+
+        var part = await MouserSearchDialog.ShowAsync(Dialogs, Clean(model.PartNumber) ?? Clean(model.Name), packages);
+        if (part is null) return;
+
+        model.Name = part.ManufacturerPartNumber;
+        model.PartNumber = part.ManufacturerPartNumber;
+        model.Manufacturer = part.Manufacturer;
+        model.Description = part.Description;
+        if (part.DataSheetUrl is not null) model.DatasheetUrl = part.DataSheetUrl;
+        if (PackageMatcher.Find(packages, part) is { } package) model.PackageId = package.Id;
+
+        var mouserNote = $"Mouser: {part.MouserPartNumber}";
+        if (string.IsNullOrWhiteSpace(model.Notes)) model.Notes = mouserNote;
+        else if (!model.Notes.Contains(mouserNote)) model.Notes = $"{model.Notes}\n{mouserNote}";
+
+        formVersion++;
+        Snackbar.Add($"Daten von Mouser übernommen: {part.ManufacturerPartNumber}", Severity.Success);
+    }
 
     private async Task OpenDatasheet()
     {
