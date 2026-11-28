@@ -345,20 +345,9 @@ namespace Pinventory.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
-                    b.Property<string>("DatasheetUrl")
-                        .HasMaxLength(500)
-                        .HasColumnType("TEXT");
-
                     b.Property<string>("Description")
                         .HasMaxLength(1000)
                         .HasColumnType("TEXT");
-
-                    b.Property<string>("Manufacturer")
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("MinQuantity")
-                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -368,19 +357,6 @@ namespace Pinventory.Data.Migrations
                     b.Property<string>("Notes")
                         .HasMaxLength(4000)
                         .HasColumnType("TEXT");
-
-                    b.Property<int?>("PackageId")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<string>("PartNumber")
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT");
-
-                    b.Property<int>("Quantity")
-                        .HasColumnType("INTEGER");
-
-                    b.Property<int?>("StorageLocationId")
-                        .HasColumnType("INTEGER");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("TEXT");
@@ -394,10 +370,6 @@ namespace Pinventory.Data.Migrations
                     b.HasIndex("CategoryId");
 
                     b.HasIndex("Name");
-
-                    b.HasIndex("PackageId");
-
-                    b.HasIndex("StorageLocationId");
 
                     b.ToTable("Parts");
                 });
@@ -427,6 +399,84 @@ namespace Pinventory.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("PartAttributeValues");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.PartVariant", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("DatasheetUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Manufacturer")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("MinQuantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MouserPartNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PackageId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PartId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PartNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PackageId");
+
+                    b.HasIndex("PartNumber");
+
+                    b.HasIndex("PartId", "PackageId");
+
+                    b.ToTable("PartVariants");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.StockItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PartVariantId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("StorageLocationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StorageLocationId");
+
+                    b.HasIndex("PartVariantId", "StorageLocationId");
+
+                    b.ToTable("StockItems");
                 });
 
             modelBuilder.Entity("Pinventory.Data.StorageLocation", b =>
@@ -482,21 +532,7 @@ namespace Pinventory.Data.Migrations
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.SetNull);
 
-                    b.HasOne("Pinventory.Data.Package", "Package")
-                        .WithMany("Parts")
-                        .HasForeignKey("PackageId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
-                    b.HasOne("Pinventory.Data.StorageLocation", "StorageLocation")
-                        .WithMany("Parts")
-                        .HasForeignKey("StorageLocationId")
-                        .OnDelete(DeleteBehavior.SetNull);
-
                     b.Navigation("Category");
-
-                    b.Navigation("Package");
-
-                    b.Navigation("StorageLocation");
                 });
 
             modelBuilder.Entity("Pinventory.Data.PartAttributeValue", b =>
@@ -516,6 +552,42 @@ namespace Pinventory.Data.Migrations
                     b.Navigation("AttributeDefinition");
 
                     b.Navigation("Part");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.PartVariant", b =>
+                {
+                    b.HasOne("Pinventory.Data.Package", "Package")
+                        .WithMany("Variants")
+                        .HasForeignKey("PackageId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Pinventory.Data.Part", "Part")
+                        .WithMany("Variants")
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Package");
+
+                    b.Navigation("Part");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.StockItem", b =>
+                {
+                    b.HasOne("Pinventory.Data.PartVariant", "PartVariant")
+                        .WithMany("Stock")
+                        .HasForeignKey("PartVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Pinventory.Data.StorageLocation", "StorageLocation")
+                        .WithMany("Stock")
+                        .HasForeignKey("StorageLocationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("PartVariant");
+
+                    b.Navigation("StorageLocation");
                 });
 
             modelBuilder.Entity("Pinventory.Data.StorageLocation", b =>
@@ -544,19 +616,26 @@ namespace Pinventory.Data.Migrations
 
             modelBuilder.Entity("Pinventory.Data.Package", b =>
                 {
-                    b.Navigation("Parts");
+                    b.Navigation("Variants");
                 });
 
             modelBuilder.Entity("Pinventory.Data.Part", b =>
                 {
                     b.Navigation("Attributes");
+
+                    b.Navigation("Variants");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.PartVariant", b =>
+                {
+                    b.Navigation("Stock");
                 });
 
             modelBuilder.Entity("Pinventory.Data.StorageLocation", b =>
                 {
                     b.Navigation("Children");
 
-                    b.Navigation("Parts");
+                    b.Navigation("Stock");
                 });
 #pragma warning restore 612, 618
         }

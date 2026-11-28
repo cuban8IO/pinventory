@@ -1,0 +1,194 @@
+@* Ausführung eines Bauteils anlegen oder bearbeiten: Bauform, Hersteller, Teilenummer, Mouser-Nr., Datenblatt. *@
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+@inject MouserClient Mouser
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(IsNew ? "Bauform hinzufügen" : "Ausführung bearbeiten")</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@PartName</MudText>
+    </TitleContent>
+    <DialogContent>
+        <div @onkeydown="OnKeyDown">
+            <MudGrid Spacing="2" @key="formVersion">
+                <MudItem xs="12" sm="6">
+                    <PackagePicker @ref="packageField" Packages="Packages" @bind-Value="model.PackageId" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudNumericField T="int" @bind-Value="model.MinQuantity" Label="Mindestbestand" Min="0" HelperText="0 = keine Warnung"
+                                     Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="model.Manufacturer" Label="Hersteller" Variant="Variant.Outlined" Immediate="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="model.PartNumber" Label="Teilenummer (MPN)" Variant="Variant.Outlined" Immediate="true"
+                                  Adornment="@(Mouser.IsConfigured ? Adornment.End : Adornment.None)"
+                                  AdornmentIcon="@Icons.Material.Filled.TravelExplore" AdornmentAriaLabel="Bei Mouser suchen (F2)"
+                                  OnAdornmentClick="OpenMouserAsync"
+                                  HelperText="@(Mouser.IsConfigured ? "F2: bei Mouser nachschlagen" : null)" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="model.MouserPartNumber" Label="Mouser-Bestellnummer" Variant="Variant.Outlined" Immediate="true" />
+                </MudItem>
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="model.DatasheetUrl" Label="Datenblatt-Link" Placeholder="https://…" Variant="Variant.Outlined" Immediate="true" />
+                </MudItem>
+
+                @if (IsNew)
+                {
+                    <MudItem xs="12" sm="8">
+                        <LocationPicker Locations="Locations" @bind-Value="locationId" HelperText="Optional: gleich einlagern" />
+                    </MudItem>
+                    <MudItem xs="12" sm="4">
+                        <MudNumericField T="int" @bind-Value="quantity" Label="Menge" Min="0" Variant="Variant.Outlined" />
+                    </MudItem>
+                }
+
+                @if (DuplicateOf is { } dup)
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Warning" Dense="true">
+                            Diese Bauform gibt es bei @PartName schon (@Inventory.Describe(dup, PackageName(dup.PackageId))).
+                            Zum Nachfüllen lieber dort einlagern – speichern lässt es sich trotzdem, z.B. für einen anderen Hersteller.
+                        </MudAlert>
+                    </MudItem>
+                }
+            </MudGrid>
+        </div>
+    </DialogContent>
+    <DialogActions>
+        @if (!IsNew)
+        {
+            <MudButton Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">Ausführung löschen</MudButton>
+            <MudSpacer />
+        }
+        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Speichern</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter] public int PartId { get; set; }
+    [Parameter] public string PartName { get; set; } = "";
+    [Parameter] public int? VariantId { get; set; }
+    [Parameter] public IReadOnlyList<Package> Packages { get; set; } = [];
+    [Parameter] public IReadOnlyList<TreeEntry<StorageLocation>> Locations { get; set; } = [];
+    [Parameter] public int? DefaultLocationId { get; set; }
+
+    private bool IsNew => VariantId is null;
+    private PartVariant model = new();
+    private List<PartVariant> siblings = [];
+    private int? locationId;
+    private int quantity;
+    private int formVersion;
+    private PackagePicker packageField = default!;
+
+    /// <summary>Öffnet den Dialog; true, wenn gespeichert oder gelöscht wurde.</summary>
+    public static async Task<bool> ShowAsync(IDialogService dialogs, int partId, string partName, int? variantId,
+        IReadOnlyList<Package> packages, IReadOnlyList<TreeEntry<StorageLocation>> locations, int? defaultLocationId = null)
+    {
+        var parameters = new DialogParameters<VariantDialog>
+        {
+            { x => x.PartId, partId },
+            { x => x.PartName, partName },
+            { x => x.VariantId, variantId },
+            { x => x.Packages, packages },
+            { x => x.Locations, locations },
+            { x => x.DefaultLocationId, defaultLocationId },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, DefaultFocus = DefaultFocus.None };
+        var dialog = await dialogs.ShowAsync<VariantDialog>(variantId is null ? "Bauform hinzufügen" : "Ausführung bearbeiten", parameters, options);
+        var result = await dialog.Result;
+        return result is { Canceled: false };
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        siblings = await db.PartVariants.AsNoTracking().Where(v => v.PartId == PartId).ToListAsync();
+        model = siblings.FirstOrDefault(v => v.Id == VariantId) is { } existing
+            ? new PartVariant
+            {
+                Id = existing.Id, PartId = existing.PartId, PackageId = existing.PackageId, Manufacturer = existing.Manufacturer,
+                PartNumber = existing.PartNumber, MouserPartNumber = existing.MouserPartNumber, DatasheetUrl = existing.DatasheetUrl,
+                MinQuantity = existing.MinQuantity, CreatedAt = existing.CreatedAt,
+            }
+            : new PartVariant { PartId = PartId };
+        locationId = DefaultLocationId;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && IsNew) await packageField.FocusAsync();
+    }
+
+    private string? PackageName(int? id) => id is int i ? Packages.FirstOrDefault(p => p.Id == i)?.Name : null;
+
+    /// <summary>Gleiche Bauform (bzw. gleiche Teilenummer) bei einer anderen Ausführung desselben Bauteils.</summary>
+    private PartVariant? DuplicateOf => siblings.FirstOrDefault(v => v.Id != model.Id &&
+        ((!string.IsNullOrWhiteSpace(model.PartNumber) && Inventory.SameText(v.PartNumber, model.PartNumber))
+         || (v.PackageId == model.PackageId && model.PackageId is not null
+             && (string.IsNullOrWhiteSpace(model.PartNumber) || string.IsNullOrWhiteSpace(v.PartNumber) || Inventory.SameText(v.PartNumber, model.PartNumber)))));
+
+    private async Task OnKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "F2") await OpenMouserAsync();
+    }
+
+    private async Task OpenMouserAsync()
+    {
+        if (!Mouser.IsConfigured) return;
+        var hit = await MouserSearchDialog.ShowAsync(Dialogs, Clean(model.PartNumber) ?? PartName, Packages);
+        if (hit is null) return;
+
+        model.PartNumber = hit.ManufacturerPartNumber;
+        model.Manufacturer = hit.Manufacturer;
+        model.MouserPartNumber = hit.MouserPartNumber;
+        if (hit.DataSheetUrl is not null) model.DatasheetUrl = hit.DataSheetUrl;
+        if (PackageMatcher.Find(Packages, hit) is { } package) model.PackageId = package.Id;
+        formVersion++;
+    }
+
+    private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private async Task SaveAsync()
+    {
+        model.Manufacturer = Clean(model.Manufacturer);
+        model.PartNumber = Clean(model.PartNumber);
+        model.MouserPartNumber = Clean(model.MouserPartNumber);
+        model.DatasheetUrl = Clean(model.DatasheetUrl);
+        if (model.DatasheetUrl is not null && !Uri.TryCreate(model.DatasheetUrl, UriKind.Absolute, out _))
+        {
+            Snackbar.Add("Der Datenblatt-Link ist keine gültige URL.", Severity.Warning);
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (IsNew) db.PartVariants.Add(model);
+        else db.PartVariants.Update(model);
+        await db.SaveChangesAsync();
+
+        if (IsNew && quantity > 0)
+            await Inventory.AddStockAsync(db, model.Id, locationId, quantity);
+        else
+            await Inventory.TouchPartOfVariantAsync(db, model.Id);
+
+        Dialog.Close(DialogResult.Ok(true));
+    }
+
+    private async Task DeleteAsync()
+    {
+        var confirmed = await Dialogs.ShowMessageBoxAsync("Ausführung löschen",
+            $"\"{Inventory.Describe(model, PackageName(model.PackageId))}\" mit allem Bestand löschen? Das lässt sich nicht rückgängig machen.",
+            yesText: "Löschen", cancelText: "Abbrechen");
+        if (confirmed != true) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await db.PartVariants.Where(v => v.Id == model.Id).ExecuteDeleteAsync();
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

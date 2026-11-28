@@ -49,7 +49,7 @@ public class StorageLocation : ITreeNode
     public StorageLocation? Parent { get; set; }
     public List<StorageLocation> Children { get; set; } = [];
 
-    public List<Part> Parts { get; set; } = [];
+    public List<StockItem> Stock { get; set; } = [];
 }
 
 public enum MountingType
@@ -81,7 +81,7 @@ public class Package
     /// <summary>Reihenfolge innerhalb der Gruppe (z.B. 0402 vor 0603 vor 0805).</summary>
     public int SortOrder { get; set; }
 
-    public List<Part> Parts { get; set; } = [];
+    public List<PartVariant> Variants { get; set; } = [];
 }
 
 public enum AttributeType
@@ -136,8 +136,18 @@ public class PartAttributeValue
     public string Value { get; set; } = "";
 }
 
-/// <summary>Ein Bauteil-Typ mit Bestand.</summary>
-public class Part
+/// <summary>Gemeinsame Zeitstempel – werden beim Speichern automatisch gesetzt.</summary>
+public interface ITimestamped
+{
+    DateTime CreatedAt { get; set; }
+    DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// Ein Bauteil, z.B. "74HC165" oder "Widerstand 10kΩ" – unabhängig von Bauform und Lagerort.
+/// Die konkreten Ausführungen (Bauform, Hersteller, Teilenummer) stehen in <see cref="Variants"/>.
+/// </summary>
+public class Part : ITimestamped
 {
     public int Id { get; set; }
 
@@ -152,6 +162,30 @@ public class Part
     [MaxLength(50)]
     public string? Value { get; set; }
 
+    [MaxLength(4000)]
+    public string? Notes { get; set; }
+
+    public int? CategoryId { get; set; }
+    public Category? Category { get; set; }
+
+    public List<PartAttributeValue> Attributes { get; set; } = [];
+    public List<PartVariant> Variants { get; set; } = [];
+
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// Ausführung eines Bauteils: eine Bauform mit Hersteller und Teilenummer,
+/// z.B. 74HC165 als "SN74HC165N" (DIP-16) oder "SN74HC165D" (SOIC-16).
+/// </summary>
+public class PartVariant : ITimestamped
+{
+    public int Id { get; set; }
+
+    public int PartId { get; set; }
+    public Part? Part { get; set; }
+
     public int? PackageId { get; set; }
     public Package? Package { get; set; }
 
@@ -162,30 +196,41 @@ public class Part
     [MaxLength(100)]
     public string? PartNumber { get; set; }
 
-    [Range(0, int.MaxValue, ErrorMessage = "Menge darf nicht negativ sein.")]
-    public int Quantity { get; set; }
-
-    /// <summary>Unter dieser Menge wird das Bauteil als "nachbestellen" markiert. 0 = keine Warnung.</summary>
-    [Range(0, int.MaxValue, ErrorMessage = "Mindestbestand darf nicht negativ sein.")]
-    public int MinQuantity { get; set; }
+    /// <summary>Mouser-Bestellnummer, z.B. "595-SN74HC165N".</summary>
+    [MaxLength(100)]
+    public string? MouserPartNumber { get; set; }
 
     [MaxLength(500)]
     [Url(ErrorMessage = "Bitte eine gültige URL angeben.")]
     public string? DatasheetUrl { get; set; }
 
-    [MaxLength(4000)]
-    public string? Notes { get; set; }
+    /// <summary>Unter dieser Gesamtmenge (alle Lagerorte) wird die Ausführung als "nachbestellen" markiert. 0 = keine Warnung.</summary>
+    [Range(0, int.MaxValue, ErrorMessage = "Mindestbestand darf nicht negativ sein.")]
+    public int MinQuantity { get; set; }
 
-    public int? CategoryId { get; set; }
-    public Category? Category { get; set; }
-
-    public int? StorageLocationId { get; set; }
-    public StorageLocation? StorageLocation { get; set; }
-
-    public List<PartAttributeValue> Attributes { get; set; } = [];
+    public List<StockItem> Stock { get; set; } = [];
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 
-    public bool IsLowStock => MinQuantity > 0 && Quantity < MinQuantity;
+    public int TotalQuantity => Stock.Sum(s => s.Quantity);
+    public bool IsLowStock => MinQuantity > 0 && TotalQuantity < MinQuantity;
+}
+
+/// <summary>Bestand einer Ausführung an einem Lagerort.</summary>
+public class StockItem : ITimestamped
+{
+    public int Id { get; set; }
+
+    public int PartVariantId { get; set; }
+    public PartVariant? PartVariant { get; set; }
+
+    public int? StorageLocationId { get; set; }
+    public StorageLocation? StorageLocation { get; set; }
+
+    [Range(0, int.MaxValue, ErrorMessage = "Menge darf nicht negativ sein.")]
+    public int Quantity { get; set; }
+
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
 }

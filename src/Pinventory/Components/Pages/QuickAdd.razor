@@ -107,6 +107,28 @@ else
                     </MudText>
                 </MudItem>
 
+                @if (Match is { Kind: not MatchKind.New } match)
+                {
+                    <MudItem xs="12">
+                        @if (match.Kind == MatchKind.Duplicate)
+                        {
+                            <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined">
+                                <b>@match.Part!.Name @match.Part.Value</b> gibt es in dieser Bauform schon
+                                (@Inventory.Describe(match.Variant!, PackageName(match.Variant!.PackageId)), @StockOf(match.Variant!) Stück).
+                                <kbd>Enter</kbd> legt nichts doppelt an, sondern erhöht den Bestand.
+                            </MudAlert>
+                        }
+                        else
+                        {
+                            <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
+                                <b>@match.Part!.Name @match.Part.Value</b> gibt es schon
+                                (@string.Join(", ", match.Part.Variants.Select(v => PackageName(v.PackageId) ?? "ohne Bauform"))) –
+                                wird als neue Bauform <b>@(PackageName(packageId) ?? "ohne Bauform")</b> angehängt.
+                            </MudAlert>
+                        }
+                    </MudItem>
+                }
+
                 @if (mouserNumber is not null)
                 {
                     <MudItem xs="12">
@@ -162,15 +184,21 @@ else
                 {
                     <tr @key="e">
                         <td>
-                            @if (e.Created)
+                            @switch (e.Kind)
                             {
-                                <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">neu</MudChip>
-                            }
-                            else
-                            {
-                                <MudTooltip Text="Gab es schon – Menge wurde erhöht">
-                                    <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">+ Bestand</MudChip>
-                                </MudTooltip>
+                                case MatchKind.New:
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">neu</MudChip>
+                                    break;
+                                case MatchKind.NewVariant:
+                                    <MudTooltip Text="Bauteil gab es schon – neue Bauform angehängt">
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">+ Bauform</MudChip>
+                                    </MudTooltip>
+                                    break;
+                                default:
+                                    <MudTooltip Text="Gab es schon – Menge wurde erhöht">
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">+ Bestand</MudChip>
+                                    </MudTooltip>
+                                    break;
                             }
                         </td>
                         <td><MudLink Href="@($"parts/{e.PartId}")">@e.Name</MudLink></td>
@@ -178,7 +206,7 @@ else
                         <td>@e.Package</td>
                         <td><MudText Typo="Typo.caption" Class="mud-text-secondary">@e.Attributes</MudText></td>
                         <td style="text-align: right; white-space: nowrap">
-                            @if (e.Created)
+                            @if (e.Kind != MatchKind.Duplicate)
                             {
                                 @e.Amount
                             }
@@ -217,8 +245,9 @@ else
 
     private static string AttrKey(int definitionId) => $"a:{definitionId}";
 
-    private record LogEntry(int PartId, bool Created, string Name, string? Value, string? Package, string Attributes,
-        int Amount, int NewTotal, int? LocationId);
+    /// <summary>Ein Eintrag im Sitzungsprotokoll – mit allem, was zum Rückgängigmachen nötig ist.</summary>
+    private record LogEntry(MatchKind Kind, int PartId, int VariantId, int? StockId, bool StockCreated, string Name, string? Value,
+        string? Package, string Attributes, int Amount, int NewTotal, int? LocationId);
 
     private bool loaded;
     private bool saving;
@@ -235,6 +264,9 @@ else
     private List<AttributeDefinition> definitions = [];
     private List<AttributeDefinition> applicable = [];
 
+    /// <summary>Alle Bauteile mit Ausführungen – für die Dublettenprüfung und Namensvorschläge.</summary>
+    private List<Part> allParts = [];
+    private Dictionary<int, int> stockByVariant = [];
     private List<string> knownNames = [];
     private List<string> knownValues = [];
     private List<string> knownManufacturers = [];
@@ -305,10 +337,10 @@ else
         packages = await db.Packages.AsNoTracking().ToListAsync();
         definitions = await db.AttributeDefinitions.AsNoTracking().ToListAsync();
 
-        var all = await db.Parts.AsNoTracking().Select(p => new { p.Name, p.Value, p.Manufacturer }).ToListAsync();
-        knownNames = Distinct(all.Select(p => p.Name));
-        knownValues = Distinct(all.Select(p => p.Value));
-        knownManufacturers = Distinct(all.Select(p => p.Manufacturer));
+        await LoadPartsAsync(db);
+        knownNames = Distinct(allParts.Select(p => p.Name));
+        knownValues = Distinct(allParts.Select(p => p.Value));
+        knownManufacturers = Distinct(allParts.SelectMany(p => p.Variants).Select(v => v.Manufacturer));
 
         categoryId = PresetCategory is int c && categoryPaths.ContainsKey(c) ? c : null;
         locationId = PresetLocation is int l && locationPaths.ContainsKey(l) ? l : null;
@@ -342,7 +374,21 @@ else
         }
     }
 
+    private async Task LoadPartsAsync(PinventoryDbContext db)
+    {
+        allParts = await Inventory.LoadPartsWithVariantsAsync(db);
+        stockByVariant = await db.StockItems.GroupBy(s => s.PartVariantId)
+            .Select(g => new { g.Key, Sum = g.Sum(s => s.Quantity) })
+            .ToDictionaryAsync(x => x.Key, x => x.Sum);
+    }
+
     // ---------- Anzeige ----------
+
+    /// <summary>Gibt es das Bauteil (in dieser Bauform) schon? Wird live beim Tippen geprüft.</summary>
+    private PartMatch Match => Inventory.Find(allParts, name, value, packageId, partNumber);
+
+    private string? PackageName(int? id) => id is int i ? packages.FirstOrDefault(p => p.Id == i)?.Name : null;
+    private int StockOf(PartVariant v) => stockByVariant.GetValueOrDefault(v.Id);
 
     private string Label(string text, string key) => pinned.Contains(key) ? $"{text} 📌" : text;
 
@@ -374,8 +420,6 @@ else
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
-    private static bool SameText(string? a, string? b) =>
-        string.Equals(Clean(a) ?? "", Clean(b) ?? "", StringComparison.CurrentCultureIgnoreCase);
 
     // ---------- Eingabe ----------
 
@@ -415,7 +459,8 @@ else
             return;
         }
 
-        name = part.ManufacturerPartNumber;
+        // Gibt es das Bauteil schon (z.B. "74HC165" für "SN74HC165D"), landet die neue Bauform dort.
+        name = Inventory.SuggestName(allParts, Clean(name), part.ManufacturerPartNumber);
         partNumber = part.ManufacturerPartNumber;
         manufacturer = part.Manufacturer;
         description = part.Description;
@@ -493,53 +538,72 @@ else
         try
         {
             await using var db = await DbFactory.CreateDbContextAsync();
-
-            // Gibt es das Bauteil am selben Lagerort schon? Dann nur den Bestand erhöhen.
-            var candidates = await db.Parts.Where(p => p.StorageLocationId == locationId && p.PackageId == packageId).ToListAsync();
-            var existing = candidates.FirstOrDefault(p => SameText(p.Name, cleanName) && SameText(p.Value, value));
-            var packageName = packages.FirstOrDefault(p => p.Id == packageId)?.Name;
+            var match = Inventory.Find(allParts, cleanName, value, packageId, partNumber);
+            var packageName = PackageName(packageId);
             var attributeSummary = string.Join(" · ", applicable
                 .Where(d => stored.ContainsKey(d.Id))
                 .Select(d => $"{d.Name} {Attributes.Display(d, stored[d.Id])}"));
 
-            LogEntry entry;
-            if (existing is not null)
+            Part part;
+            PartVariant variant;
+            switch (match.Kind)
             {
-                existing.Quantity += quantity;
-                if (minQuantity > 0) existing.MinQuantity = minQuantity;
-                await db.SaveChangesAsync();
-                entry = new LogEntry(existing.Id, false, existing.Name, existing.Value, packageName, attributeSummary,
-                    quantity, existing.Quantity, existing.StorageLocationId);
-                Snackbar.Add($"\"{existing.Name} {existing.Value}\" gab es schon – Bestand jetzt {existing.Quantity}.", Severity.Info);
+                case MatchKind.Duplicate:
+                    // Gleiches Bauteil in gleicher Bauform: nichts doppelt anlegen, fehlende Angaben ergänzen.
+                    part = match.Part!;
+                    variant = await db.PartVariants.FirstAsync(v => v.Id == match.Variant!.Id);
+                    variant.Manufacturer ??= Clean(manufacturer);
+                    variant.PartNumber ??= Clean(partNumber);
+                    variant.MouserPartNumber ??= mouserNumber;
+                    variant.DatasheetUrl ??= datasheetUrl;
+                    if (minQuantity > 0) variant.MinQuantity = minQuantity;
+                    await db.SaveChangesAsync();
+                    await Attributes.MergeValuesAsync(db, part.Id, stored);
+                    break;
+
+                case MatchKind.NewVariant:
+                    part = match.Part!;
+                    variant = NewVariant(part.Id);
+                    db.PartVariants.Add(variant);
+                    await db.SaveChangesAsync();
+                    await Attributes.MergeValuesAsync(db, part.Id, stored);
+                    break;
+
+                default:
+                    variant = NewVariant(0);
+                    part = new Part
+                    {
+                        Name = cleanName,
+                        Value = Clean(value),
+                        Description = Clean(description),
+                        CategoryId = categoryId,
+                        Variants = [variant],
+                    };
+                    db.Parts.Add(part);
+                    await db.SaveChangesAsync();
+                    await Attributes.ReplaceValuesAsync(db, part.Id, stored);
+                    break;
             }
-            else
+
+            var (stock, stockCreated) = await Inventory.AddStockAsync(db, variant.Id, locationId, quantity);
+            var total = await db.StockItems.Where(s => s.PartVariantId == variant.Id).SumAsync(s => s.Quantity);
+            var entry = new LogEntry(match.Kind, part.Id, variant.Id, stock.Id, stockCreated, part.Name, part.Value, packageName,
+                attributeSummary, quantity, total, locationId);
+
+            switch (match.Kind)
             {
-                var part = new Part
-                {
-                    Name = cleanName,
-                    Value = Clean(value),
-                    PackageId = packageId,
-                    Quantity = quantity,
-                    MinQuantity = minQuantity,
-                    Description = Clean(description),
-                    Manufacturer = Clean(manufacturer),
-                    PartNumber = Clean(partNumber),
-                    DatasheetUrl = datasheetUrl,
-                    Notes = mouserNumber is null ? null : $"Mouser: {mouserNumber}",
-                    CategoryId = categoryId,
-                    StorageLocationId = locationId,
-                };
-                db.Parts.Add(part);
-                await db.SaveChangesAsync();
-                await Attributes.ReplaceValuesAsync(db, part.Id, stored);
-                entry = new LogEntry(part.Id, true, part.Name, part.Value, packageName, attributeSummary,
-                    part.Quantity, part.Quantity, part.StorageLocationId);
-
-                Remember(knownNames, part.Name);
-                Remember(knownValues, part.Value);
-                Remember(knownManufacturers, part.Manufacturer);
+                case MatchKind.Duplicate:
+                    Snackbar.Add($"\"{Inventory.Title(part.Name, part.Value)}\" gab es in dieser Bauform schon – Bestand jetzt {total}.", Severity.Info);
+                    break;
+                case MatchKind.NewVariant:
+                    Snackbar.Add($"\"{Inventory.Title(part.Name, part.Value)}\": neue Bauform {packageName ?? "ohne Bauform"} angehängt.", Severity.Success);
+                    break;
             }
 
+            Remember(knownNames, part.Name);
+            Remember(knownValues, part.Value);
+            Remember(knownManufacturers, variant.Manufacturer);
+            await LoadPartsAsync(db);
             log.Insert(0, entry);
             ResetRow();
         }
@@ -549,24 +613,42 @@ else
         }
     }
 
+    private PartVariant NewVariant(int partId) => new()
+    {
+        PartId = partId,
+        PackageId = packageId,
+        Manufacturer = Clean(manufacturer),
+        PartNumber = Clean(partNumber),
+        MouserPartNumber = mouserNumber,
+        DatasheetUrl = datasheetUrl,
+        MinQuantity = minQuantity,
+    };
+
     private async Task UndoAsync(LogEntry entry)
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        if (entry.Created)
+        switch (entry.Kind)
         {
-            await db.Parts.Where(p => p.Id == entry.PartId).ExecuteDeleteAsync();
-            Snackbar.Add($"\"{entry.Name} {entry.Value}\" wieder entfernt.", Severity.Info);
+            case MatchKind.New:
+                await db.Parts.Where(p => p.Id == entry.PartId).ExecuteDeleteAsync();
+                Snackbar.Add($"\"{Inventory.Title(entry.Name, entry.Value)}\" wieder entfernt.", Severity.Info);
+                break;
+            case MatchKind.NewVariant:
+                await db.PartVariants.Where(v => v.Id == entry.VariantId).ExecuteDeleteAsync();
+                Snackbar.Add($"Bauform {entry.Package ?? "ohne Bauform"} bei \"{Inventory.Title(entry.Name, entry.Value)}\" wieder entfernt.", Severity.Info);
+                break;
+            default:
+                var stock = entry.StockId is int sid ? await db.StockItems.FindAsync(sid) : null;
+                if (stock is not null)
+                {
+                    stock.Quantity = Math.Max(0, stock.Quantity - entry.Amount);
+                    if (entry.StockCreated && stock.Quantity == 0) db.StockItems.Remove(stock);
+                    await db.SaveChangesAsync();
+                    Snackbar.Add($"Bestand von \"{Inventory.Title(entry.Name, entry.Value)}\" um {entry.Amount} verringert.", Severity.Info);
+                }
+                break;
         }
-        else
-        {
-            var part = await db.Parts.FindAsync(entry.PartId);
-            if (part is not null)
-            {
-                part.Quantity = Math.Max(0, part.Quantity - entry.Amount);
-                await db.SaveChangesAsync();
-                Snackbar.Add($"Bestand von \"{part.Name} {part.Value}\" zurück auf {part.Quantity}.", Severity.Info);
-            }
-        }
+        await LoadPartsAsync(db);
         log.Remove(entry);
         focusRowPending = true;
     }

@@ -5,6 +5,8 @@ namespace Pinventory.Data;
 public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) : DbContext(options)
 {
     public DbSet<Part> Parts => Set<Part>();
+    public DbSet<PartVariant> PartVariants => Set<PartVariant>();
+    public DbSet<StockItem> StockItems => Set<StockItem>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<StorageLocation> StorageLocations => Set<StorageLocation>();
     public DbSet<Package> Packages => Set<Package>();
@@ -54,21 +56,36 @@ public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) 
         {
             e.HasOne(p => p.Category).WithMany(c => c.Parts)
                 .HasForeignKey(p => p.CategoryId).OnDelete(DeleteBehavior.SetNull);
-            e.HasOne(p => p.StorageLocation).WithMany(l => l.Parts)
-                .HasForeignKey(p => p.StorageLocationId).OnDelete(DeleteBehavior.SetNull);
-            e.HasOne(p => p.Package).WithMany(k => k.Parts)
-                .HasForeignKey(p => p.PackageId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(p => p.Name);
-            e.Ignore(p => p.IsLowStock);
         });
 
+        modelBuilder.Entity<PartVariant>(e =>
+        {
+            e.HasOne(v => v.Part).WithMany(p => p.Variants)
+                .HasForeignKey(v => v.PartId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(v => v.Package).WithMany(k => k.Variants)
+                .HasForeignKey(v => v.PackageId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(v => new { v.PartId, v.PackageId });
+            e.HasIndex(v => v.PartNumber);
+            e.Ignore(v => v.TotalQuantity);
+            e.Ignore(v => v.IsLowStock);
+        });
+
+        modelBuilder.Entity<StockItem>(e =>
+        {
+            e.HasOne(s => s.PartVariant).WithMany(v => v.Stock)
+                .HasForeignKey(s => s.PartVariantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(s => s.StorageLocation).WithMany(l => l.Stock)
+                .HasForeignKey(s => s.StorageLocationId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(s => new { s.PartVariantId, s.StorageLocationId });
+        });
         modelBuilder.Entity<Category>().HasData(SeedCategories());
     }
 
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
-        foreach (var entry in ChangeTracker.Entries<Part>())
+        foreach (var entry in ChangeTracker.Entries<ITimestamped>())
         {
             if (entry.State == EntityState.Added) entry.Entity.CreatedAt = now;
             if (entry.State is EntityState.Added or EntityState.Modified) entry.Entity.UpdatedAt = now;

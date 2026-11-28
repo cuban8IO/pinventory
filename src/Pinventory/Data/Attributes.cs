@@ -99,6 +99,16 @@ public static class Attributes
         await db.SaveChangesAsync();
     }
 
+    /// <summary>Setzt nur die übergebenen Werte; vorhandene andere Eigenschaften bleiben erhalten.</summary>
+    public static async Task MergeValuesAsync(PinventoryDbContext db, int partId, IReadOnlyDictionary<int, string> stored)
+    {
+        if (stored.Count == 0) return;
+        var merged = await db.PartAttributeValues.AsNoTracking().Where(v => v.PartId == partId)
+            .ToDictionaryAsync(v => v.AttributeDefinitionId, v => v.Value);
+        foreach (var (defId, value) in stored) merged[defId] = value;
+        await ReplaceValuesAsync(db, partId, merged);
+    }
+
     public static string TypeName(AttributeType type) => type switch
     {
         AttributeType.Zahl => "Zahl",

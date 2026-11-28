@@ -20,7 +20,7 @@
     <MudGrid Spacing="2">
         <MudItem xs="12" lg="4">
             <MudTextField T="string" Value="search" ValueChanged="OnSearchChanged" Immediate="true" DebounceInterval="150"
-                          Placeholder="Suchen: Name, Wert, Bauform, Eigenschaften, Hersteller …" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Placeholder="Suchen: Name, Wert, Bauform, Eigenschaften, Hersteller, Teilenummer …" Variant="Variant.Outlined" Margin="Margin.Dense"
                           Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" AutoFocus="true" />
         </MudItem>
         <MudItem xs="6" lg="3">
@@ -59,7 +59,7 @@ else
 {
     <div class="d-flex align-center gap-2 mb-2">
         <MudText Typo="Typo.body2" Class="mud-text-secondary">
-            @filtered.Count von @parts.Count Bauteilen · @filtered.Sum(p => p.Quantity).ToString("N0") Stück
+            @filtered.Count von @parts.Count Bauteilen · @filtered.Sum(Total).ToString("N0") Stück
         </MudText>
         @if (IsFiltered)
         {
@@ -82,6 +82,7 @@ else
                  SortMode="SortMode.Single" RowsPerPage="50" RowClick="OnRowClick" RowStyle="cursor: pointer"
                  HorizontalScrollbar="true">
         <Columns>
+            <HierarchyColumn T="Part" ButtonDisabledFunc="p => p.Variants.Count == 0" />
             <PropertyColumn Property="p => p.Name" Title="Name" InitialDirection="SortDirection.Ascending">
                 <CellTemplate>
                     <MudText Typo="Typo.body2"><b>@context.Item.Name</b></MudText>
@@ -93,15 +94,22 @@ else
                     {
                         <MudText Typo="Typo.caption" Color="Color.Primary" Style="display:block">@summary</MudText>
                     }
-                    @if (!string.IsNullOrEmpty(context.Item.Manufacturer) || !string.IsNullOrEmpty(context.Item.PartNumber))
+                    @if (PartNumbers(context.Item) is { Length: > 0 } numbers)
                     {
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="display:block">@context.Item.Manufacturer @context.Item.PartNumber</MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="display:block">@numbers</MudText>
                     }
                 </CellTemplate>
             </PropertyColumn>
             <PropertyColumn Property="p => p.Value" Title="Wert" />
-            <TemplateColumn T="Part" Title="Bauform" SortBy="p => PackageName(p)">
-                <CellTemplate><MudText Typo="Typo.body2">@PackageName(context.Item)</MudText></CellTemplate>
+            <TemplateColumn T="Part" Title="Bauform" SortBy="p => PackageNames(p)">
+                <CellTemplate>
+                    <div class="d-flex flex-wrap gap-1">
+                        @foreach (var name in PackageList(context.Item))
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0">@name</MudChip>
+                        }
+                    </div>
+                </CellTemplate>
             </TemplateColumn>
 
             @foreach (var def in columnDefinitions)
@@ -119,25 +127,35 @@ else
                     <CellTemplate><MudText Typo="Typo.body2">@CategoryPath(context.Item)</MudText></CellTemplate>
                 </TemplateColumn>
             }
-            <TemplateColumn T="Part" Title="Lagerort" SortBy="p => LocationPath(p) ?? string.Empty">
-                <CellTemplate><MudText Typo="Typo.body2">@LocationPath(context.Item)</MudText></CellTemplate>
+            <TemplateColumn T="Part" Title="Lagerort" SortBy="p => LocationPaths(p)">
+                <CellTemplate><MudText Typo="Typo.body2">@LocationPaths(context.Item)</MudText></CellTemplate>
             </TemplateColumn>
-            <TemplateColumn T="Part" Title="Menge" SortBy="p => p.Quantity" HeaderStyle="text-align: right" CellStyle="text-align: right; white-space: nowrap">
+            <TemplateColumn T="Part" Title="Menge" SortBy="p => Total(p)"HeaderStyle="text-align: right" CellStyle="text-align: right; white-space: nowrap">
                 <CellTemplate>
+                    @{ var single = SingleStock(context.Item); }
                     <div class="d-inline-flex align-center" @onclick:stopPropagation="true">
-                        <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small" Disabled="@(context.Item.Quantity == 0)"
-                                       OnClick="() => ChangeQuantityAsync(context.Item, -1)" aria-label="Eins entnehmen" />
+                        @if (single is not null)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small" Disabled="@(single.Quantity == 0)"
+                                           OnClick="() => ChangeQuantityAsync(single, -1)" aria-label="Eins entnehmen" />
+                        }
                         <MudChip T="string" Size="Size.Small" Class="qty-value" Color="QuantityColor(context.Item)"
                                  Variant="@(QuantityColor(context.Item) == Color.Default ? Variant.Outlined : Variant.Filled)">
-                            @context.Item.Quantity
+                            @Total(context.Item)
                         </MudChip>
-                        <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small"
-                                       OnClick="() => ChangeQuantityAsync(context.Item, +1)" aria-label="Eins hinzufügen" />
+                        @if (single is not null)
+                        {
+                            <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small"
+                                           OnClick="() => ChangeQuantityAsync(single, +1)" aria-label="Eins hinzufügen" />
+                        }
                     </div>
                 </CellTemplate>
             </TemplateColumn>
         </Columns>
-        <NoRecordsContent>
+        <ChildRowContent>
+            <StockTable Part="context.Item" LocationPaths="locationPaths" PackageNames="packageNames" Compact="true"
+                        QuantityChanged="OnStockChanged" />
+        </ChildRowContent>        <NoRecordsContent>
             @if (parts.Count == 0)
             {
                 <MudText>Noch keine Bauteile eingelagert. <MudLink Href="parts/quick">Jetzt einlagern</MudLink>.</MudText>
@@ -196,7 +214,9 @@ else
         packageNames = await db.Packages.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Name);
         definitions = await db.AttributeDefinitions.AsNoTracking().ToListAsync();
         definitionsById = definitions.ToDictionary(d => d.Id);
-        parts = await db.Parts.AsNoTracking().ToListAsync();
+        parts = await db.Parts.AsNoTracking()
+            .Include(p => p.Variants).ThenInclude(v => v.Stock)
+            .AsSplitQuery().ToListAsync();
 
         attributeValues = (await db.PartAttributeValues.AsNoTracking().ToListAsync())
             .GroupBy(v => v.PartId)
@@ -219,11 +239,35 @@ else
         ApplyFilter();
     }
 
+    private static int Total(Part p) => p.Variants.Sum(v => v.TotalQuantity);
+    private static bool IsLow(Part p) => p.Variants.Any(v => v.IsLowStock);
+
+    /// <summary>Gibt es genau einen Bestandseintrag, lässt sich die Menge direkt in der Liste ändern.</summary>
+    private static StockItem? SingleStock(Part p)
+    {
+        var stock = p.Variants.SelectMany(v => v.Stock).Take(2).ToList();
+        return stock.Count == 1 ? stock[0] : null;
+    }
+
     private string? CategoryPath(Part p) => p.CategoryId is int id ? categoryPaths.GetValueOrDefault(id) : null;
-    private string? LocationPath(Part p) => p.StorageLocationId is int id ? locationPaths.GetValueOrDefault(id) : null;
-    private string PackageName(Part p) => p.PackageId is int id ? packageNames.GetValueOrDefault(id) ?? "" : "";
     private string CategoryLabel(int? id) => id is int i ? categoryPaths.GetValueOrDefault(i) ?? "" : "";
     private string LocationLabel(int? id) => id is int i ? locationPaths.GetValueOrDefault(i) ?? "" : "";
+
+    private IEnumerable<string> PackageList(Part p) =>
+        p.Variants.Select(v => v.PackageId is int id ? packageNames.GetValueOrDefault(id) : null).OfType<string>()
+            .Distinct().Order(StringComparer.CurrentCultureIgnoreCase);
+
+    private string PackageNames(Part p) => string.Join(", ", PackageList(p));
+
+    private string LocationPaths(Part p) =>
+        string.Join(", ", p.Variants.SelectMany(v => v.Stock)
+            .Select(s => s.StorageLocationId is int id ? locationPaths.GetValueOrDefault(id) : null).OfType<string>()
+            .Distinct().Order(StringComparer.CurrentCultureIgnoreCase));
+
+    private static string PartNumbers(Part p) =>
+        string.Join(" · ", p.Variants
+            .Select(v => string.Join(" ", new[] { v.Manufacturer, v.PartNumber }.Where(s => !string.IsNullOrWhiteSpace(s))))
+            .Where(s => s.Length > 0).Distinct());
 
     private string? ValueOf(Part p, AttributeDefinition d) =>
         attributeValues.TryGetValue(p.Id, out var values) ? values.GetValueOrDefault(d.Id) : null;
@@ -238,7 +282,7 @@ else
     }
 
     private static Color QuantityColor(Part p) =>
-        p.IsLowStock ? Color.Error : p.Quantity == 0 ? Color.Warning : Color.Default;
+        IsLow(p) ? Color.Error : Total(p) == 0 ? Color.Warning : Color.Default;
 
     private void OnSearchChanged(string? value) { search = value ?? ""; ApplyFilter(); }
     private void OnLocationChanged(int? value) { locationId = value; ApplyFilter(); }
@@ -264,11 +308,11 @@ else
         if (locationId is int lid)
         {
             var ids = Tree.SelfAndDescendants(locations, lid);
-            q = q.Where(p => p.StorageLocationId is int id && ids.Contains(id));
+            q = q.Where(p => p.Variants.SelectMany(v => v.Stock).Any(s => s.StorageLocationId is int id && ids.Contains(id)));
         }
         if (lowOnly)
         {
-            q = q.Where(p => p.IsLowStock);
+            q = q.Where(IsLow);
         }
 
         // Jedes Suchwort muss in irgendeinem Feld vorkommen: "10k 0805" findet 10kΩ-Widerstände in 0805.
@@ -280,8 +324,9 @@ else
                 var attributes = attributeValues.TryGetValue(p.Id, out var values)
                     ? string.Join(' ', values.Select(v => definitionsById.TryGetValue(v.Key, out var d) ? $"{d.Name} {Attributes.Display(d, v.Value)}" : v.Value))
                     : "";
-                var haystack = string.Join(' ', p.Name, p.Description, p.Value, PackageName(p), p.Manufacturer,
-                    p.PartNumber, p.Notes, CategoryPath(p), LocationPath(p), attributes);
+                var variants = string.Join(' ', p.Variants.Select(v => $"{v.Manufacturer} {v.PartNumber} {v.MouserPartNumber}"));
+                var haystack = string.Join(' ', p.Name, p.Description, p.Value, PackageNames(p), variants,
+                    p.Notes, CategoryPath(p), LocationPaths(p), attributes);
                 return terms.All(t => haystack.Contains(t, StringComparison.CurrentCultureIgnoreCase));
             });
         }
@@ -301,15 +346,16 @@ else
 
     private void OnRowClick(DataGridRowClickEventArgs<Part> args) => Nav.NavigateTo($"parts/{args.Item.Id}");
 
-    private async Task ChangeQuantityAsync(Part part, int delta)
+    private async Task ChangeQuantityAsync(StockItem stock, int delta)
     {
-        var newQuantity = Math.Max(0, part.Quantity + delta);
         await using var db = await DbFactory.CreateDbContextAsync();
-        await db.Parts.Where(p => p.Id == part.Id)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(p => p.Quantity, newQuantity)
-                .SetProperty(p => p.UpdatedAt, DateTime.UtcNow));
-        part.Quantity = newQuantity;
+        var (saved, _) = await Inventory.AddStockAsync(db, stock.PartVariantId, stock.StorageLocationId, delta);
+        stock.Quantity = saved.Quantity;
+        if (lowOnly) ApplyFilter();
+    }
+
+    private void OnStockChanged()
+    {
         if (lowOnly) ApplyFilter();
     }
 }

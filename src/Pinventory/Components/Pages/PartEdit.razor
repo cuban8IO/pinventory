@@ -4,7 +4,6 @@
 @inject NavigationManager Nav
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
-@inject IJSRuntime JS
 @inject MouserClient Mouser
 
 <PageTitle>@(IsNew ? "Neues Bauteil" : model?.Name) · Pinventory</PageTitle>
@@ -12,7 +11,7 @@
 <MudButton Href="parts" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" Class="mb-1">
     Bauteilliste
 </MudButton>
-<MudText Typo="Typo.h4" Class="mb-4">@(IsNew ? "Neues Bauteil einlagern" : "Bauteil bearbeiten")</MudText>
+<MudText Typo="Typo.h4" Class="mb-4">@(IsNew ? "Neues Bauteil einlagern" : Inventory.Title(model?.Name, model?.Value))</MudText>
 
 @if (notFound)
 {
@@ -24,18 +23,46 @@ else if (model is null)
 }
 else
 {
+    @if (!IsNew)
+    {
+        @* ---- Bestand: Bauform × Lagerort ---- *@
+        <MudPaper Outlined="true" Class="pa-4 mb-4" Style="max-width: 64rem">
+            <div class="d-flex align-center gap-2 mb-2 flex-wrap">
+                <MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" Color="Color.Primary" />
+                <MudText Typo="Typo.subtitle1"><b>Bestand</b></MudText>
+                <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">
+                    @model.Variants.Sum(v => v.TotalQuantity) Stück
+                </MudChip>
+                <MudSpacer />
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="AddVariantAsync">
+                    Bauform hinzufügen
+                </MudButton>
+            </div>
+            <StockTable Part="model" LocationPaths="locationPaths" PackageNames="packageNames"
+                        EditVariant="EditVariantAsync" AddStock="AddStockAsync" DeleteStock="DeleteStockAsync" />
+        </MudPaper>
+    }
+
     <EditForm Model="model" OnValidSubmit="SaveAsync" @onkeydown="OnFormKeyDown">
         <DataAnnotationsValidator />
 
         <MudPaper Outlined="true" Class="pa-4" Style="max-width: 64rem" @key="formVersion">
             <MudGrid Spacing="3">
+                <MudItem xs="12">
+                    <div class="d-flex align-center gap-2">
+                        <MudIcon Icon="@Icons.Material.Filled.Memory" Size="Size.Small" Color="Color.Primary" />
+                        <MudText Typo="Typo.subtitle1"><b>Bauteil</b></MudText>
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary">gilt für alle Bauformen</MudText>
+                    </div>
+                </MudItem>
                 <MudItem xs="12" md="8">
                     <MudTextField @bind-Value="model.Name" For="() => model.Name" Label="Name" Required="true" Immediate="true"
-                                  Placeholder="z.B. Widerstand 10kΩ, BC547, ATmega328P" Variant="Variant.Outlined" AutoFocus="true"
-                                  Adornment="@(Mouser.IsConfigured ? Adornment.End : Adornment.None)"
+                                  Placeholder="z.B. 74HC165, Widerstand, BC547" Variant="Variant.Outlined" AutoFocus="@IsNew"
+                                  Adornment="@(IsNew && Mouser.IsConfigured ? Adornment.End : Adornment.None)"
                                   AdornmentIcon="@Icons.Material.Filled.TravelExplore" AdornmentAriaLabel="Bei Mouser suchen (F2)"
                                   OnAdornmentClick="OpenMouserAsync"
-                                  HelperText="@(Mouser.IsConfigured ? "F2 oder 🔍: Daten bei Mouser nachschlagen" : null)" />
+                                  HelperText="@(IsNew && Mouser.IsConfigured ? "F2 oder 🔍: Daten bei Mouser nachschlagen" : null)" />
                 </MudItem>
                 <MudItem xs="12" md="4">
                     <MudSelect T="int?" Value="model.CategoryId" ValueChanged="OnCategoryChanged" Label="Kategorie" Variant="Variant.Outlined"
@@ -54,36 +81,9 @@ else
                                      SearchFunc="(t, ct) => Suggest(knownValues, t)" CoerceText="false" CoerceValue="true"
                                      Variant="Variant.Outlined" MaxItems="20" />
                 </MudItem>
-                <MudItem xs="12" md="4">
-                    <PackagePicker Packages="packages" @bind-Value="model.PackageId" />
-                </MudItem>
-                <MudItem xs="12" md="4">
-                    <MudSelect T="int?" @bind-Value="model.StorageLocationId" Label="Lagerort" Variant="Variant.Outlined"
-                               Clearable="true" Dense="true" ToStringFunc="id => Label(locationTree, id)"
-                               HelperText="@(locationTree.Count == 0 ? "Noch keine Lagerorte angelegt" : null)">
-                        @foreach (var l in locationTree)
-                        {
-                            <MudSelectItem T="int?" Value="l.Node.Id">
-                                <span style="padding-left: @(l.Depth * 1.25)rem">@l.Node.Name</span>
-                            </MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-
-                <MudItem xs="6" md="3">
-                    <MudNumericField T="int" @bind-Value="model.Quantity" For="() => model.Quantity" Label="Menge" Min="0" Variant="Variant.Outlined" />
-                </MudItem>
-                <MudItem xs="6" md="3">
-                    <MudNumericField T="int" @bind-Value="model.MinQuantity" For="() => model.MinQuantity" Label="Mindestbestand" Min="0"
-                                     HelperText="0 = keine Warnung" Variant="Variant.Outlined" />
-                </MudItem>
-                <MudItem xs="12" sm="6" md="3">
-                    <MudAutocomplete T="string" @bind-Value="model.Manufacturer" Label="Hersteller"
-                                     SearchFunc="(t, ct) => Suggest(knownManufacturers, t)" CoerceText="false" CoerceValue="true"
-                                     Variant="Variant.Outlined" MaxItems="20" />
-                </MudItem>
-                <MudItem xs="12" sm="6" md="3">
-                    <MudTextField @bind-Value="model.PartNumber" For="() => model.PartNumber" Label="Teilenummer (MPN)" Immediate="true" Variant="Variant.Outlined" />
+                <MudItem xs="12" md="8">
+                    <MudTextField @bind-Value="model.Description" For="() => model.Description" Label="Kurzbeschreibung"
+                                  Placeholder="z.B. 8-Bit-Schieberegister, parallel → seriell" Variant="Variant.Outlined" />
                 </MudItem>
 
                 @if (applicable.Count > 0)
@@ -100,19 +100,80 @@ else
                     <AttributeFields Definitions="applicable" Values="attributeInputs" />
                 }
 
+                @if (IsNew)
+                {
+                    <MudItem xs="12">
+                        <MudDivider Class="mb-2" />
+                        <div class="d-flex align-center gap-2">
+                            <MudIcon Icon="@Icons.Material.Filled.DeveloperBoard" Size="Size.Small" Color="Color.Primary" />
+                            <MudText Typo="Typo.subtitle1"><b>Ausführung &amp; Bestand</b></MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">weitere Bauformen lassen sich später ergänzen</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="4">
+                        <PackagePicker Packages="packages" @bind-Value="variant.PackageId" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="4">
+                        <MudAutocomplete T="string" @bind-Value="variant.Manufacturer" Label="Hersteller"
+                                         SearchFunc="(t, ct) => Suggest(knownManufacturers, t)" CoerceText="false" CoerceValue="true"
+                                         Variant="Variant.Outlined" MaxItems="20" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="4">
+                        <MudTextField @bind-Value="variant.PartNumber" Label="Teilenummer (MPN)" Immediate="true" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" sm="6" md="4">
+                        <MudTextField @bind-Value="variant.MouserPartNumber" Label="Mouser-Bestellnummer" Immediate="true" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="8">
+                        <MudTextField @bind-Value="variant.DatasheetUrl" Label="Datenblatt-Link" Placeholder="https://…" Immediate="true"
+                                      Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="12" md="6">
+                        <LocationPicker Locations="locationTree" @bind-Value="locationId" />
+                    </MudItem>
+                    <MudItem xs="6" md="3">
+                        <MudNumericField T="int" @bind-Value="quantity" Label="Menge" Min="0" Variant="Variant.Outlined" />
+                    </MudItem>
+                    <MudItem xs="6" md="3">
+                        <MudNumericField T="int" @bind-Value="variant.MinQuantity" Label="Mindestbestand" Min="0"
+                                         HelperText="0 = keine Warnung" Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    @if (Match is { Kind: not MatchKind.New } match)
+                    {
+                        <MudItem xs="12">
+                            @if (match.Kind == MatchKind.Duplicate)
+                            {
+                                <MudAlert Severity="Severity.Warning" Dense="true">
+                                    <b>@match.Part!.Name @match.Part.Value</b> gibt es in dieser Ausführung schon
+                                    (@Inventory.Describe(match.Variant!, PackageName(match.Variant!.PackageId))).
+                                    Speichern legt nichts doppelt an, sondern erhöht dort den Bestand.
+                                    <MudLink Href="@($"parts/{match.Part.Id}")">Zum Bauteil</MudLink>
+                                </MudAlert>
+                            }
+                            else
+                            {
+                                <MudAlert Severity="Severity.Info" Dense="true">
+                                    <b>@match.Part!.Name @match.Part.Value</b> gibt es schon
+                                    (@string.Join(", ", match.Part.Variants.Select(v => PackageName(v.PackageId) ?? "ohne Bauform"))).
+                                    Speichern hängt <b>@(PackageName(variant.PackageId) ?? "diese Ausführung")</b> als weitere Bauform an.
+                                    <MudLink Href="@($"parts/{match.Part.Id}")">Zum Bauteil</MudLink>
+                                </MudAlert>
+                            }
+                        </MudItem>
+                    }
+                }
+                else if (NameTaken)
+                {
+                    <MudItem xs="12">
+                        <MudAlert Severity="Severity.Warning" Dense="true">
+                            Ein anderes Bauteil heißt schon „@model.Name @model.Value“. Bitte einen anderen Namen oder Wert wählen.
+                        </MudAlert>
+                    </MudItem>
+                }
+
                 <MudItem xs="12">
-                    <MudTextField @bind-Value="model.Description" For="() => model.Description" Label="Kurzbeschreibung"
-                                  Placeholder="z.B. NPN-Transistor 45V 100mA" Variant="Variant.Outlined" />
-                </MudItem>
-                <MudItem xs="12">
-                    <MudTextField @bind-Value="model.DatasheetUrl" For="() => model.DatasheetUrl" Label="Datenblatt-Link" Placeholder="https://…"
-                                  Variant="Variant.Outlined" Immediate="true"
-                                  Adornment="@(string.IsNullOrWhiteSpace(model.DatasheetUrl) ? Adornment.None : Adornment.End)"
-                                  AdornmentIcon="@Icons.Material.Filled.OpenInNew" AdornmentAriaLabel="Datenblatt öffnen"
-                                  OnAdornmentClick="OpenDatasheet" />
-                </MudItem>
-                <MudItem xs="12">
-                    <MudTextField @bind-Value="model.Notes" For="() => model.Notes" Label="Notizen" Lines="3" Sizing="InputSizing.Auto" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="model.Notes" For="() => model.Notes" Label="Notizen" Lines="2" Sizing="InputSizing.Auto" Variant="Variant.Outlined" />
                 </MudItem>
 
                 <MudItem xs="12" Class="d-flex flex-wrap gap-2">
@@ -120,13 +181,16 @@ else
                                StartIcon="@Icons.Material.Filled.Save" OnClick="() => addAnother = false">
                         Speichern
                     </MudButton>
-                    <MudTooltip Text="Speichert und öffnet ein neues Formular mit gleicher Kategorie und gleichem Lagerort">
-                        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Primary"
-                                   StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="() => addAnother = true">
-                            Speichern &amp; nächstes
-                        </MudButton>
-                    </MudTooltip>
-                    <MudButton Href="parts" Variant="Variant.Text">Abbrechen</MudButton>
+                    @if (IsNew)
+                    {
+                        <MudTooltip Text="Speichert und öffnet ein neues Formular mit gleicher Kategorie und gleichem Lagerort">
+                            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Primary"
+                                       StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="() => addAnother = true">
+                                Speichern &amp; nächstes
+                            </MudButton>
+                        </MudTooltip>
+                    }
+                    <MudButton Href="parts" Variant="Variant.Text">@(IsNew ? "Abbrechen" : "Zurück")</MudButton>
                     @if (!IsNew)
                     {
                         <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="Duplicate">Duplizieren</MudButton>
@@ -161,22 +225,41 @@ else
     private bool notFound;
     private bool addAnother;
 
+    // Nur beim Anlegen: erste Ausführung und Bestand.
+    private PartVariant variant = new();
+    private int? locationId;
+    private int quantity = 1;
+
     // Wird über einen Seitenwechsel hinweg übergeben (Duplizieren).
-    private (Part Part, Dictionary<int, string?> Attributes)? pendingCopy;
+    private (Part Part, PartVariant Variant, Dictionary<int, string?> Attributes)? pendingCopy;
 
     private List<Category> categories = [];
     private List<TreeEntry<Category>> categoryTree = [];
     private List<TreeEntry<StorageLocation>> locationTree = [];
+    private Dictionary<int, string> locationPaths = [];
     private List<Package> packages = [];
+    private Dictionary<int, string> packageNames = [];
     private List<AttributeDefinition> definitions = [];
     private List<string> knownValues = [];
     private List<string> knownManufacturers = [];
+
+    /// <summary>Alle Bauteile mit Ausführungen – für die Dublettenprüfung.</summary>
+    private List<Part> allParts = [];
 
     /// <summary>Eigenschaften der gewählten Kategorie (inkl. übergeordneter).</summary>
     private List<AttributeDefinition> applicable = [];
 
     /// <summary>Eingaben aller Eigenschaften (Definition-Id → Text). Bleiben beim Kategoriewechsel erhalten.</summary>
     private Dictionary<int, string?> attributeInputs = [];
+
+    /// <summary>Erhöht sich bei Mouser-Übernahme → Felder werden neu aufgebaut und zeigen die neuen Werte.</summary>
+    private int formVersion;
+
+    private PartMatch? Match => model is null || !IsNew ? null
+        : Inventory.Find(allParts, model.Name, model.Value, variant.PackageId, variant.PartNumber);
+
+    private bool NameTaken => model is not null && !IsNew
+        && allParts.Any(p => p.Id != model.Id && Inventory.SameText(p.Name, model.Name) && Inventory.SameText(p.Value, model.Value));
 
     protected override async Task OnParametersSetAsync()
     {
@@ -186,39 +269,68 @@ else
         categories = await db.Categories.AsNoTracking().ToListAsync();
         categoryTree = Tree.Flatten(categories);
         locationTree = Tree.Flatten(await db.StorageLocations.AsNoTracking().ToListAsync());
+        locationPaths = locationTree.ToDictionary(e => e.Node.Id, e => e.Path);
         packages = await db.Packages.AsNoTracking().OrderBy(p => p.SortOrder).ToListAsync();
+        packageNames = packages.ToDictionary(p => p.Id, p => p.Name);
         definitions = await db.AttributeDefinitions.AsNoTracking().ToListAsync();
+        allParts = await Inventory.LoadPartsWithVariantsAsync(db);
 
         // Vorschläge aus bereits erfassten Bauteilen.
-        var all = await db.Parts.AsNoTracking().Select(p => new { p.Value, p.Manufacturer }).ToListAsync();
-        knownValues = Distinct(all.Select(p => p.Value));
-        knownManufacturers = Distinct(all.Select(p => p.Manufacturer));
+        knownValues = Distinct(allParts.Select(p => p.Value));
+        knownManufacturers = Distinct(allParts.SelectMany(p => p.Variants).Select(v => v.Manufacturer));
 
         if (IsNew)
         {
             if (pendingCopy is { } copy)
             {
                 model = copy.Part;
+                variant = copy.Variant;
                 attributeInputs = copy.Attributes;
             }
             else
             {
-                model = new Part { CategoryId = PresetCategory, StorageLocationId = PresetLocation };
+                model = new Part { CategoryId = PresetCategory };
+                variant = new PartVariant();
                 attributeInputs = [];
             }
+            locationId = PresetLocation;
+            quantity = 1;
             pendingCopy = null;
         }
         else
         {
-            model = await db.Parts.AsNoTracking().FirstOrDefaultAsync(p => p.Id == Id);
-            notFound = model is null;
-            var byId = definitions.ToDictionary(d => d.Id);
-            attributeInputs = await db.PartAttributeValues.AsNoTracking().Where(v => v.PartId == Id)
-                .ToDictionaryAsync(v => v.AttributeDefinitionId, v => (string?)v.Value);
-            foreach (var key in attributeInputs.Keys.ToList())
-                if (byId.TryGetValue(key, out var def)) attributeInputs[key] = Attributes.ToInput(def, attributeInputs[key]);
+            await LoadPartAsync(db);
         }
         applicable = Attributes.For(model?.CategoryId, categories, definitions);
+    }
+
+    private async Task LoadPartAsync(PinventoryDbContext db)
+    {
+        model = await db.Parts.AsNoTracking()
+            .Include(p => p.Variants).ThenInclude(v => v.Stock)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(p => p.Id == Id);
+        notFound = model is null;
+        var byId = definitions.ToDictionary(d => d.Id);
+        attributeInputs = await db.PartAttributeValues.AsNoTracking().Where(v => v.PartId == Id)
+            .ToDictionaryAsync(v => v.AttributeDefinitionId, v => (string?)v.Value);
+        foreach (var key in attributeInputs.Keys.ToList())
+            if (byId.TryGetValue(key, out var def)) attributeInputs[key] = Attributes.ToInput(def, attributeInputs[key]);
+    }
+
+    /// <summary>Nach Änderungen im Bestand: Ausführungen und Bestand neu laden, Eingaben im Formular behalten.</summary>
+    private async Task ReloadStockAsync()
+    {
+        if (model is null) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var fresh = await db.Parts.AsNoTracking()
+            .Include(p => p.Variants).ThenInclude(v => v.Stock)
+            .AsSplitQuery()
+            .FirstOrDefaultAsync(p => p.Id == model.Id);
+        if (fresh is null) return;
+        model.Variants = fresh.Variants;
+        model.UpdatedAt = fresh.UpdatedAt;
+        allParts = await Inventory.LoadPartsWithVariantsAsync(db);
     }
 
     private void OnCategoryChanged(int? categoryId)
@@ -227,6 +339,8 @@ else
         model.CategoryId = categoryId;
         applicable = Attributes.For(categoryId, categories, definitions);
     }
+
+    private string? PackageName(int? id) => id is int i ? packageNames.GetValueOrDefault(i) : null;
 
     private static string Label<T>(List<TreeEntry<T>> entries, int? id) where T : ITreeNode =>
         id is int i ? entries.FirstOrDefault(e => e.Node.Id == i)?.Path ?? "" : "";
@@ -243,12 +357,9 @@ else
 
     private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
 
-    /// <summary>Erhöht sich bei Mouser-Übernahme → Felder werden neu aufgebaut und zeigen die neuen Werte.</summary>
-    private int formVersion;
-
     private async Task OnFormKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "F2") await OpenMouserAsync();
+        if (e.Key == "F2" && IsNew) await OpenMouserAsync();
     }
 
     /// <summary>Sucht Name bzw. Teilenummer bei Mouser und übernimmt den gewählten Treffer ins Formular.</summary>
@@ -261,28 +372,21 @@ else
             return;
         }
 
-        var part = await MouserSearchDialog.ShowAsync(Dialogs, Clean(model.PartNumber) ?? Clean(model.Name), packages);
-        if (part is null) return;
+        var typed = Clean(model.Name);
+        var hit = await MouserSearchDialog.ShowAsync(Dialogs, Clean(variant.PartNumber) ?? typed, packages);
+        if (hit is null) return;
 
-        model.Name = part.ManufacturerPartNumber;
-        model.PartNumber = part.ManufacturerPartNumber;
-        model.Manufacturer = part.Manufacturer;
-        model.Description = part.Description;
-        if (part.DataSheetUrl is not null) model.DatasheetUrl = part.DataSheetUrl;
-        if (PackageMatcher.Find(packages, part) is { } package) model.PackageId = package.Id;
-
-        var mouserNote = $"Mouser: {part.MouserPartNumber}";
-        if (string.IsNullOrWhiteSpace(model.Notes)) model.Notes = mouserNote;
-        else if (!model.Notes.Contains(mouserNote)) model.Notes = $"{model.Notes}\n{mouserNote}";
+        // Gibt es das Bauteil schon (z.B. "74HC165" für "SN74HC165D"), landet die neue Bauform dort.
+        model.Name = Inventory.SuggestName(allParts, typed, hit.ManufacturerPartNumber);
+        if (string.IsNullOrWhiteSpace(model.Description)) model.Description = hit.Description;
+        variant.PartNumber = hit.ManufacturerPartNumber;
+        variant.Manufacturer = hit.Manufacturer;
+        variant.MouserPartNumber = hit.MouserPartNumber;
+        if (hit.DataSheetUrl is not null) variant.DatasheetUrl = hit.DataSheetUrl;
+        if (PackageMatcher.Find(packages, hit) is { } package) variant.PackageId = package.Id;
 
         formVersion++;
-        Snackbar.Add($"Daten von Mouser übernommen: {part.ManufacturerPartNumber}", Severity.Success);
-    }
-
-    private async Task OpenDatasheet()
-    {
-        if (!string.IsNullOrWhiteSpace(model?.DatasheetUrl))
-            await JS.InvokeVoidAsync("open", model.DatasheetUrl, "_blank", "noopener");
+        Snackbar.Add($"Daten von Mouser übernommen: {hit.ManufacturerPartNumber}", Severity.Success);
     }
 
     private async Task SaveAsync()
@@ -299,63 +403,184 @@ else
         model.Name = model.Name.Trim();
         model.Description = Clean(model.Description);
         model.Value = Clean(model.Value);
-        model.Manufacturer = Clean(model.Manufacturer);
-        model.PartNumber = Clean(model.PartNumber);
-        model.DatasheetUrl = Clean(model.DatasheetUrl);
         model.Notes = Clean(model.Notes);
 
-        await using var db = await DbFactory.CreateDbContextAsync();
-        if (IsNew) db.Parts.Add(model);
-        else db.Parts.Update(model);
-        await db.SaveChangesAsync();
-        await Attributes.ReplaceValuesAsync(db, model.Id, stored);
+        if (IsNew) await CreateAsync(stored);
+        else await UpdateAsync(stored);
+    }
 
+    private async Task UpdateAsync(Dictionary<int, string> stored)
+    {
+        if (model is null) return;
+        if (NameTaken)
+        {
+            Snackbar.Add($"Ein anderes Bauteil heißt schon \"{Inventory.Title(model.Name, model.Value)}\".", Severity.Warning);
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await db.Parts.Where(p => p.Id == model.Id).ExecuteUpdateAsync(s => s
+            .SetProperty(p => p.Name, model.Name)
+            .SetProperty(p => p.Value, model.Value)
+            .SetProperty(p => p.Description, model.Description)
+            .SetProperty(p => p.Notes, model.Notes)
+            .SetProperty(p => p.CategoryId, model.CategoryId)
+            .SetProperty(p => p.UpdatedAt, DateTime.UtcNow));
+        await Attributes.ReplaceValuesAsync(db, model.Id, stored);
+        await ReloadStockAsync();
         Snackbar.Add($"\"{model.Name}\" gespeichert.", Severity.Success);
+    }
+
+    private async Task CreateAsync(Dictionary<int, string> stored)
+    {
+        if (model is null) return;
+
+        variant.Manufacturer = Clean(variant.Manufacturer);
+        variant.PartNumber = Clean(variant.PartNumber);
+        variant.MouserPartNumber = Clean(variant.MouserPartNumber);
+        variant.DatasheetUrl = Clean(variant.DatasheetUrl);
+        if (variant.DatasheetUrl is not null && !Uri.TryCreate(variant.DatasheetUrl, UriKind.Absolute, out _))
+        {
+            Snackbar.Add("Der Datenblatt-Link ist keine gültige URL.", Severity.Warning);
+            return;
+        }
+
+        var match = Inventory.Find(allParts, model.Name, model.Value, variant.PackageId, variant.PartNumber);
+        await using var db = await DbFactory.CreateDbContextAsync();
+        int partId, variantId;
+        string message;
+
+        switch (match.Kind)
+        {
+            case MatchKind.Duplicate:
+            {
+                // Dublette: nichts neu anlegen, nur fehlende Angaben ergänzen und Bestand erhöhen.
+                var existing = await db.PartVariants.FirstAsync(v => v.Id == match.Variant!.Id);
+                existing.Manufacturer ??= variant.Manufacturer;
+                existing.PartNumber ??= variant.PartNumber;
+                existing.MouserPartNumber ??= variant.MouserPartNumber;
+                existing.DatasheetUrl ??= variant.DatasheetUrl;
+                if (variant.MinQuantity > 0) existing.MinQuantity = variant.MinQuantity;
+                await db.SaveChangesAsync();
+                partId = match.Part!.Id;
+                variantId = existing.Id;
+                message = $"\"{match.Part.Name}\" gab es in dieser Bauform schon – Bestand erhöht.";
+                break;
+            }
+            case MatchKind.NewVariant:
+            {
+                variant.PartId = match.Part!.Id;
+                db.PartVariants.Add(variant);
+                await db.SaveChangesAsync();
+                partId = match.Part.Id;
+                variantId = variant.Id;
+                message = $"Neue Bauform bei \"{match.Part.Name}\" angelegt.";
+                break;
+            }
+            default:
+            {
+                model.Variants = [variant];
+                db.Parts.Add(model);
+                await db.SaveChangesAsync();
+                partId = model.Id;
+                variantId = variant.Id;
+                message = $"\"{model.Name}\" angelegt.";
+                break;
+            }
+        }
+
+        if (match.Kind == MatchKind.New) await Attributes.ReplaceValuesAsync(db, partId, stored);
+        else await Attributes.MergeValuesAsync(db, partId, stored);
+
+        if (quantity > 0 || locationId is not null)
+            await Inventory.AddStockAsync(db, variantId, locationId, quantity);
+
+        Snackbar.Add(message, Severity.Success);
 
         if (!addAnother)
         {
-            Nav.NavigateTo("parts");
-        }
-        else if (IsNew)
-        {
-            // Bereits auf "Neu" → Formular direkt zurücksetzen, Kategorie & Lagerort behalten.
-            model = new Part { CategoryId = model.CategoryId, StorageLocationId = model.StorageLocationId };
-            attributeInputs = [];
+            Nav.NavigateTo($"parts/{partId}");
         }
         else
         {
-            Nav.NavigateTo($"parts/new?category={model.CategoryId}&location={model.StorageLocationId}");
+            // Formular zurücksetzen, Kategorie & Lagerort behalten.
+            model = new Part { CategoryId = model.CategoryId };
+            variant = new PartVariant();
+            quantity = 1;
+            attributeInputs = [];
+            allParts = await Inventory.LoadPartsWithVariantsAsync(db);
+            formVersion++;
         }
+    }
+
+    // ---------- Ausführungen & Bestand (nur bestehende Bauteile) ----------
+
+    private async Task AddVariantAsync()
+    {
+        if (model is null) return;
+        if (await VariantDialog.ShowAsync(Dialogs, model.Id, Inventory.Title(model.Name, model.Value), null, packages, locationTree))
+            await ReloadStockAsync();
+    }
+
+    private async Task EditVariantAsync(PartVariant v)
+    {
+        if (model is null) return;
+        if (await VariantDialog.ShowAsync(Dialogs, model.Id, Inventory.Title(model.Name, model.Value), v.Id, packages, locationTree))
+            await ReloadStockAsync();
+    }
+
+    private async Task AddStockAsync(PartVariant v)
+    {
+        if (model is null) return;
+        var lastLocation = v.Stock.OrderByDescending(s => s.UpdatedAt).FirstOrDefault()?.StorageLocationId;
+        var title = $"{Inventory.Title(model.Name, model.Value)} · {Inventory.Describe(v, PackageName(v.PackageId))}";
+        if (await StockDialog.ShowAsync(Dialogs, v.Id, title, locationTree, lastLocation))
+            await ReloadStockAsync();
+    }
+
+    private async Task DeleteStockAsync(StockItem s)
+    {
+        var where = s.StorageLocationId is int id ? locationPaths.GetValueOrDefault(id) : "ohne Lagerort";
+        var confirmed = await Dialogs.ShowMessageBoxAsync("Bestandseintrag entfernen",
+            $"Den Bestand ({s.Quantity} Stück) in \"{where}\" entfernen?", yesText: "Entfernen", cancelText: "Abbrechen");
+        if (confirmed != true) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await db.StockItems.Where(x => x.Id == s.Id).ExecuteDeleteAsync();
+        await Inventory.TouchPartOfVariantAsync(db, s.PartVariantId);
+        await ReloadStockAsync();
     }
 
     private void Duplicate()
     {
         if (model is null) return;
+        var first = model.Variants.OrderBy(v => v.Id).FirstOrDefault();
         var copy = new Part
         {
-            Name = model.Name + " (Kopie)",
+            Name = model.Name,
             Description = model.Description,
-            Value = model.Value,
-            PackageId = model.PackageId,
-            Manufacturer = model.Manufacturer,
-            PartNumber = model.PartNumber,
-            MinQuantity = model.MinQuantity,
-            DatasheetUrl = model.DatasheetUrl,
+            Value = model.Value + " (Kopie)",
             Notes = model.Notes,
             CategoryId = model.CategoryId,
-            StorageLocationId = model.StorageLocationId,
         };
-        pendingCopy = (copy, new Dictionary<int, string?>(attributeInputs));
-        Snackbar.Add("Kopie erstellt – Werte anpassen und speichern.", Severity.Info);
+        var copyVariant = new PartVariant
+        {
+            PackageId = first?.PackageId,
+            Manufacturer = first?.Manufacturer,
+            MinQuantity = first?.MinQuantity ?? 0,
+        };
+        pendingCopy = (copy, copyVariant, new Dictionary<int, string?>(attributeInputs));
+        Snackbar.Add("Kopie erstellt – Wert anpassen und speichern.", Severity.Info);
         Nav.NavigateTo("parts/new");
     }
 
     private async Task DeleteAsync()
     {
         if (model is null || IsNew) return;
+        var stock = model.Variants.Sum(v => v.TotalQuantity);
         var confirmed = await Dialogs.ShowMessageBoxAsync(
             "Bauteil löschen",
-            $"\"{model.Name}\" wirklich löschen? Das lässt sich nicht rückgängig machen.",
+            $"\"{model.Name}\" mit allen Bauformen und {stock} Stück Bestand wirklich löschen? Das lässt sich nicht rückgängig machen.",
             yesText: "Löschen", cancelText: "Abbrechen");
         if (confirmed != true) return;
 

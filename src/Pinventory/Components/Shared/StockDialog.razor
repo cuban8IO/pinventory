@@ -1,0 +1,71 @@
+@* Einlagern einer Ausführung: Lagerort und Menge. Gibt es dort schon Bestand, wird er erhöht. *@
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Einlagern</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        <form @onsubmit="SaveAsync" autocomplete="off">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="8">
+                    <LocationPicker @ref="locationField" Locations="Locations" @bind-Value="locationId" />
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudNumericField T="int" @bind-Value="quantity" Label="Menge" Min="1" Immediate="true" Variant="Variant.Outlined" />
+                </MudItem>
+            </MudGrid>
+            <button type="submit" hidden></button>
+        </form>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(quantity < 1)">Einlagern</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter] public int VariantId { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public IReadOnlyList<TreeEntry<StorageLocation>> Locations { get; set; } = [];
+    [Parameter] public int? DefaultLocationId { get; set; }
+
+    private LocationPicker locationField = default!;
+    private int? locationId;
+    private int quantity = 1;
+
+    /// <summary>Öffnet den Dialog; true, wenn eingelagert wurde.</summary>
+    public static async Task<bool> ShowAsync(IDialogService dialogs, int variantId, string title,
+        IReadOnlyList<TreeEntry<StorageLocation>> locations, int? defaultLocationId)
+    {
+        var parameters = new DialogParameters<StockDialog>
+        {
+            { x => x.VariantId, variantId },
+            { x => x.Title, title },
+            { x => x.Locations, locations },
+            { x => x.DefaultLocationId, defaultLocationId },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, DefaultFocus = DefaultFocus.None };
+        var dialog = await dialogs.ShowAsync<StockDialog>("Einlagern", parameters, options);
+        var result = await dialog.Result;
+        return result is { Canceled: false };
+    }
+
+    protected override void OnInitialized() => locationId = DefaultLocationId;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await locationField.FocusAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (quantity < 1) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await Inventory.AddStockAsync(db, VariantId, locationId, quantity);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

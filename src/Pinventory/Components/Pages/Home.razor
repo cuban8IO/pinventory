@@ -15,7 +15,7 @@
 @if (loaded)
 {
     <MudGrid Spacing="3" Class="mb-6">
-        <StatTile Label="Bauteil-Typen" Value="@partCount.ToString("N0")" Icon="@Icons.Material.Filled.Inventory2" Href="parts" />
+        <StatTile Label="Bauteile" Value="@partCount.ToString("N0")" Icon="@Icons.Material.Filled.Inventory2" Href="parts" />
         <StatTile Label="Stück gesamt" Value="@totalQuantity.ToString("N0")" Icon="@Icons.Material.Filled.Numbers" Href="parts" />
         <StatTile Label="Nachbestellen" Value="@lowStock.Count.ToString()" Icon="@Icons.Material.Filled.ShoppingCart"
                   Href="parts?low=true" Color="@(lowStock.Count > 0 ? Color.Error : Color.Default)" />
@@ -51,13 +51,13 @@
             {
                 <MudText Typo="Typo.h6" Class="mb-2">Nachbestellen</MudText>
                 <MudPaper Outlined="true" Class="mb-6">
-                    <MudList T="Part" Dense="true">
-                        @foreach (var p in lowStock.Take(10))
+                    <MudList T="PartVariant" Dense="true">
+                        @foreach (var v in lowStock.Take(10))
                         {
-                            <MudListItem T="Part" Href="@($"parts/{p.Id}")" Icon="@Icons.Material.Filled.Warning" IconColor="Color.Error">
+                            <MudListItem T="PartVariant" Href="@($"parts/{v.PartId}")" Icon="@Icons.Material.Filled.Warning" IconColor="Color.Error">
                                 <div class="d-flex justify-space-between align-center">
-                                    <span>@p.Name <MudText Typo="Typo.caption" Inline="true" Class="mud-text-secondary">@p.Value @p.Package?.Name</MudText></span>
-                                    <MudChip T="string" Size="Size.Small" Color="Color.Error">@p.Quantity / @p.MinQuantity</MudChip>
+                                    <span>@v.Part!.Name <MudText Typo="Typo.caption" Inline="true" Class="mud-text-secondary">@v.Part.Value @v.Package?.Name</MudText></span>
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Error">@v.TotalQuantity / @v.MinQuantity</MudChip>
                                 </div>
                             </MudListItem>
                         }
@@ -80,8 +80,8 @@
                         {
                             <MudListItem T="Part" Href="@($"parts/{p.Id}")">
                                 <div class="d-flex justify-space-between align-center">
-                                    <span>@p.Name <MudText Typo="Typo.caption" Inline="true" Class="mud-text-secondary">@p.Value @p.Package?.Name</MudText></span>
-                                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@p.Quantity Stk.</MudText>
+                                    <span>@p.Name <MudText Typo="Typo.caption" Inline="true" Class="mud-text-secondary">@p.Value @PackageNames(p)</MudText></span>
+                                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@p.Variants.Sum(v => v.TotalQuantity) Stk.</MudText>
                                 </div>
                             </MudListItem>
                         }
@@ -104,20 +104,23 @@ else
     private int partCount;
     private int totalQuantity;
     private int locationCount;
-    private List<Part> lowStock = [];
+    private List<PartVariant> lowStock = [];
     private List<Part> recent = [];
     private List<CategorySummary> topCategories = [];
 
     protected override async Task OnInitializedAsync()
     {
         await using var db = await DbFactory.CreateDbContextAsync();
-        var parts = await db.Parts.AsNoTracking().Include(p => p.Package).ToListAsync();
+        var parts = await db.Parts.AsNoTracking()
+            .Include(p => p.Variants).ThenInclude(v => v.Package)
+            .Include(p => p.Variants).ThenInclude(v => v.Stock)
+            .AsSplitQuery().ToListAsync();
         var categories = await db.Categories.AsNoTracking().ToListAsync();
         locationCount = await db.StorageLocations.CountAsync();
 
         partCount = parts.Count;
-        totalQuantity = parts.Sum(p => p.Quantity);
-        lowStock = parts.Where(p => p.IsLowStock).OrderBy(p => p.Name).ToList();
+        totalQuantity = parts.SelectMany(p => p.Variants).Sum(v => v.TotalQuantity);
+        lowStock = parts.SelectMany(p => p.Variants).Where(v => v.IsLowStock).OrderBy(v => v.Part!.Name).ToList();
         recent = parts.OrderByDescending(p => p.UpdatedAt).Take(8).ToList();
 
         var perCategory = parts.Where(p => p.CategoryId != null)
@@ -134,6 +137,9 @@ else
 
         loaded = true;
     }
+
+    private static string PackageNames(Part p) =>
+        string.Join(" · ", p.Variants.Select(v => v.Package?.Name).OfType<string>().Distinct());
 
     private void Search() =>
         Nav.NavigateTo(string.IsNullOrWhiteSpace(search) ? "parts" : $"parts?q={Uri.EscapeDataString(search.Trim())}");

@@ -161,7 +161,7 @@
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         packages = await db.Packages.AsNoTracking().ToListAsync();
-        usage = await db.Parts.Where(p => p.PackageId != null)
+        usage = await db.PartVariants.Where(p => p.PackageId != null)
             .GroupBy(p => p.PackageId!.Value)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count);

@@ -12,8 +12,8 @@
 
 @code {
     private static Task<Dictionary<int, int>> LoadCounts(PinventoryDbContext db) =>
-        db.Parts.Where(p => p.StorageLocationId != null)
-            .GroupBy(p => p.StorageLocationId!.Value)
+        db.StockItems.Where(s => s.StorageLocationId != null)
+            .GroupBy(s => s.StorageLocationId!.Value)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count);
 }
