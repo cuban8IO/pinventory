@@ -1,7 +1,7 @@
 @* Lagerort-Auswahl mit Suche über den ganzen Pfad: "kasten 2" findet "Regal A › Sortimentskasten 2". *@
 
 <MudAutocomplete T="int?" @ref="field" Value="Value" ValueChanged="ValueChanged" Label="@Label"
-                 SearchFunc="Search" ToStringFunc="PathOf" SelectValueOnTab="true" MaxItems="null"
+                 SearchFunc="Search" ToStringFunc="PathOf" SelectValueOnTab="true" OpenOnFocus="false" MaxItems="null"
                  Clearable="true" ResetValueOnEmptyText="true" Placeholder="tippen zum Suchen"
                  Variant="Variant.Outlined" Margin="Margin" Dense="true"
                  HelperText="@(Locations.Count == 0 ? "Noch keine Lagerorte angelegt" : HelperText)" />

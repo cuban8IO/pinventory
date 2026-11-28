@@ -222,6 +222,17 @@ public class PartVariant : ITimestamped
     [Url(ErrorMessage = "Bitte eine gültige URL angeben.")]
     public string? DatasheetUrl { get; set; }
 
+    /// <summary>Lokal gespeichertes Datenblatt (relativ zum Dateiordner), z.B. "v12/datenblatt.pdf".</summary>
+    [MaxLength(300)]
+    public string? DatasheetFile { get; set; }
+
+    /// <summary>Lokal gespeichertes Produktbild (relativ zum Dateiordner).</summary>
+    [MaxLength(300)]
+    public string? ImageFile { get; set; }
+
+    /// <summary>Zuletzt bei Mouser abgerufene Angaben (Bestand, Lieferzeit, Status …).</summary>
+    public MouserInfo? Mouser { get; set; }
+
     /// <summary>Unter dieser Gesamtmenge (alle Lagerorte) wird die Ausführung als "nachbestellen" markiert. 0 = keine Warnung.</summary>
     [Range(0, int.MaxValue, ErrorMessage = "Mindestbestand darf nicht negativ sein.")]
     public int MinQuantity { get; set; }
@@ -283,4 +294,58 @@ public class StockMovement
     public string? Note { get; set; }
 
     public DateTime CreatedAt { get; set; }
+}
+/// <summary>Angaben von Mouser zu einer Ausführung – Stand <see cref="CheckedAt"/>.</summary>
+public class MouserInfo
+{
+    [MaxLength(200)] public string? Category { get; set; }
+    [MaxLength(500)] public string? ProductUrl { get; set; }
+    [MaxLength(500)] public string? ImageUrl { get; set; }
+    [MaxLength(100)] public string? LifecycleStatus { get; set; }
+    [MaxLength(100)] public string? SuggestedReplacement { get; set; }
+    [MaxLength(100)] public string? RohsStatus { get; set; }
+    public int? MinOrderQuantity { get; set; }
+    public int? OrderMultiple { get; set; }
+    [MaxLength(100)] public string? Packaging { get; set; }
+    public int? StandardPackQuantity { get; set; }
+
+    /// <summary>Lagerbestand bei Mouser.</summary>
+    public int? InStock { get; set; }
+    [MaxLength(100)] public string? LeadTime { get; set; }
+
+    /// <summary>Bestellte Mengen mit Liefertermin, z.B. "9.000 am 01.12.2026; 4.000 am 14.12.2026".</summary>
+    [MaxLength(500)] public string? OnOrder { get; set; }
+    public decimal? UnitWeightKg { get; set; }
+    [MaxLength(100)] public string? CountryOfOrigin { get; set; }
+
+    /// <summary>Zolltarif- und Exportnummern, z.B. "TARIC 8542319000 · ECCN EAR99".</summary>
+    [MaxLength(500)] public string? Compliance { get; set; }
+    [MaxLength(10)] public string? Currency { get; set; }
+    public DateTime? CheckedAt { get; set; }
+
+    public bool IsObsolete => LifecycleStatus is { } s && (s.Contains("Obsolete", StringComparison.OrdinalIgnoreCase)
+        || s.Contains("End of Life", StringComparison.OrdinalIgnoreCase) || s.Contains("Not Recommended", StringComparison.OrdinalIgnoreCase));
+}
+
+/// <summary>Ein Preis aus einer Mouser-Preisstaffel zu einem Zeitpunkt – daraus entsteht der Preisverlauf.</summary>
+public class PriceSnapshot
+{
+    public int Id { get; set; }
+    public int PartVariantId { get; set; }
+    public PartVariant? PartVariant { get; set; }
+
+    /// <summary>Ab dieser Stückzahl gilt der Preis (1, 10, 100 …).</summary>
+    public int BreakQuantity { get; set; }
+    public decimal Price { get; set; }
+    [MaxLength(10)] public string? Currency { get; set; }
+    public DateTime CapturedAt { get; set; }
+}
+
+/// <summary>Gelernte Zuordnung einer Mouser-Kategorie ("Counter Shift Registers") zu einer eigenen Kategorie.</summary>
+public class CategoryMapping
+{
+    public int Id { get; set; }
+    [Required, MaxLength(200)] public string MouserCategory { get; set; } = "";
+    public int CategoryId { get; set; }
+    public Category? Category { get; set; }
 }

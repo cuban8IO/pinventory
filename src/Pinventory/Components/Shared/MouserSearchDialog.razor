@@ -12,7 +12,7 @@
         <MudTextField T="string" @ref="queryField" Value="query" ValueChanged="v => query = v ?? string.Empty" Immediate="true"
                       Placeholder="Teilenummer oder Stichwort, z.B. 74hc165" Variant="Variant.Outlined" Margin="Margin.Dense"
                       Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" OnAdornmentClick="SearchAsync"
-                      OnKeyDown="OnKeyDown" autocomplete="off" AutoFocus="true" />
+                      OnKeyDown="OnKeyDown" autocomplete="off" AutoFocus="true" Class="mouser-query" />
         <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1 mb-2">
             <kbd>Enter</kbd> suchen / übernehmen · <kbd>↑</kbd><kbd>↓</kbd> Treffer wählen · <kbd>Esc</kbd> abbrechen
         </MudText>
@@ -131,10 +131,19 @@
         if (query.Trim().Length >= 2) await SearchAsync();
     }
 
+    private bool focusPending = true;
+
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        // Suchfeld behält den Fokus – so funktionieren Enter und ↑↓ ohne Maus.
-        if (firstRender) await queryField.FocusAsync();
+        // Suchfeld behält den Fokus – so funktionieren Enter und ↑↓ ohne Maus. Nach der ersten Suche
+        // noch einmal setzen, weil der Dialog beim Öffnen den Fokus übernehmen kann.
+        if (firstRender || focusPending)
+        {
+            focusPending = false;
+            await queryField.FocusAsync();
+            // Der Dialog-Aufbau kann den Fokus noch einmal verschieben – daher kurz danach erneut setzen.
+            await JS.InvokeVoidAsync("pinventory.focusLater", ".mouser-query input", 150);
+        }
     }
 
     private static bool IsObsolete(MouserPart p) =>
@@ -162,6 +171,7 @@
             selected = 0;
             lastQuery = q;
             searched = true;
+            focusPending = true;
         }
         finally
         {

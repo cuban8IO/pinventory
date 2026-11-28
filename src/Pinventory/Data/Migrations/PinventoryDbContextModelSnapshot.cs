@@ -299,6 +299,31 @@ namespace Pinventory.Data.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Pinventory.Data.CategoryMapping", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("CategoryId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("MouserCategory")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("MouserCategory")
+                        .IsUnique();
+
+                    b.ToTable("CategoryMappings");
+                });
+
             modelBuilder.Entity("Pinventory.Data.Package", b =>
                 {
                     b.Property<int>("Id")
@@ -410,8 +435,16 @@ namespace Pinventory.Data.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("DatasheetFile")
+                        .HasMaxLength(300)
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("DatasheetUrl")
                         .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ImageFile")
+                        .HasMaxLength(300)
                         .HasColumnType("TEXT");
 
                     b.Property<string>("Manufacturer")
@@ -447,6 +480,35 @@ namespace Pinventory.Data.Migrations
                     b.HasIndex("PartId", "PackageId");
 
                     b.ToTable("PartVariants");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.PriceSnapshot", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BreakQuantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CapturedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Currency")
+                        .HasMaxLength(10)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PartVariantId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double>("Price")
+                        .HasColumnType("REAL");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PartVariantId", "CapturedAt");
+
+                    b.ToTable("PriceSnapshots");
                 });
 
             modelBuilder.Entity("Pinventory.Data.StockItem", b =>
@@ -572,6 +634,17 @@ namespace Pinventory.Data.Migrations
                     b.Navigation("Parent");
                 });
 
+            modelBuilder.Entity("Pinventory.Data.CategoryMapping", b =>
+                {
+                    b.HasOne("Pinventory.Data.Category", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Category");
+                });
+
             modelBuilder.Entity("Pinventory.Data.Part", b =>
                 {
                     b.HasOne("Pinventory.Data.Category", "Category")
@@ -614,9 +687,101 @@ namespace Pinventory.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.OwnsOne("Pinventory.Data.MouserInfo", "Mouser", b1 =>
+                        {
+                            b1.Property<int>("PartVariantId")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Category")
+                                .HasMaxLength(200)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<DateTime?>("CheckedAt")
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Compliance")
+                                .HasMaxLength(500)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("CountryOfOrigin")
+                                .HasMaxLength(100)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("Currency")
+                                .HasMaxLength(10)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("ImageUrl")
+                                .HasMaxLength(500)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int?>("InStock")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("LeadTime")
+                                .HasMaxLength(100)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("LifecycleStatus")
+                                .HasMaxLength(100)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int?>("MinOrderQuantity")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("OnOrder")
+                                .HasMaxLength(500)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int?>("OrderMultiple")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("Packaging")
+                                .HasMaxLength(100)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("ProductUrl")
+                                .HasMaxLength(500)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<string>("RohsStatus")
+                                .HasMaxLength(100)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<int?>("StandardPackQuantity")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<string>("SuggestedReplacement")
+                                .HasMaxLength(100)
+                                .HasColumnType("TEXT");
+
+                            b1.Property<double?>("UnitWeightKg")
+                                .HasColumnType("REAL");
+
+                            b1.HasKey("PartVariantId");
+
+                            b1.ToTable("PartVariants");
+
+                            b1.WithOwner()
+                                .HasForeignKey("PartVariantId");
+                        });
+
+                    b.Navigation("Mouser");
+
                     b.Navigation("Package");
 
                     b.Navigation("Part");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.PriceSnapshot", b =>
+                {
+                    b.HasOne("Pinventory.Data.PartVariant", "PartVariant")
+                        .WithMany()
+                        .HasForeignKey("PartVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PartVariant");
                 });
 
             modelBuilder.Entity("Pinventory.Data.StockItem", b =>

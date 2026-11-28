@@ -35,6 +35,10 @@ else
                         {
                             <td rowspan="@rows" style="vertical-align: top">
                                 <div class="d-flex align-center gap-1 flex-wrap">
+                                    @if (!Compact && (v.ImageFile ?? v.Mouser?.ImageUrl) is not null)
+                                    {
+                                        <img class="stock-thumb" src="@(v.ImageFile is { } img ? FileStore.Url(img) : v.Mouser!.ImageUrl)" alt="" />
+                                    }
                                     <b>@PackageName(v)</b>
                                     @if (v.IsLowStock)
                                     {
@@ -54,10 +58,11 @@ else
                                 {
                                     <span class="mud-text-secondary"> · </span><span>@v.PartNumber</span>
                                 }
-                                @if (!string.IsNullOrEmpty(v.DatasheetUrl))
+                                @if (v.DatasheetFile is not null || !string.IsNullOrEmpty(v.DatasheetUrl))
                                 {
-                                    <MudTooltip Text="Datenblatt öffnen">
-                                        <MudIconButton Icon="@Icons.Material.Filled.Description" Size="Size.Small" Href="@v.DatasheetUrl" Target="_blank"
+                                    <MudTooltip Text="@(v.DatasheetFile is not null ? "Datenblatt öffnen (lokal)" : "Datenblatt öffnen")">
+                                        <MudIconButton Icon="@Icons.Material.Filled.Description" Size="Size.Small"
+                                                       Href="@(v.DatasheetFile is { } f ? FileStore.Url(f) : v.DatasheetUrl)" Target="_blank"
                                                        @onclick:stopPropagation="true" />
                                     </MudTooltip>
                                 }

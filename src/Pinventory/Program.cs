@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
 using MudBlazor;
 using MudBlazor.Services;
 using Pinventory.Components;
@@ -26,6 +27,19 @@ builder.Services.AddHttpClient<MouserClient>(client =>
     client.Timeout = TimeSpan.FromSeconds(15);
 });
 
+// Datenblätter und Produktbilder: Download und lokale Ablage im Ordner "files".
+builder.Services.AddHttpClient("files", client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(30);
+    client.DefaultRequestHeaders.UserAgent.ParseAdd("Pinventory/1.0");
+});
+builder.Services.AddSingleton(sp => new FileStore(
+    sp.GetRequiredService<IWebHostEnvironment>(),
+    sp.GetRequiredService<IHttpClientFactory>().CreateClient("files"),
+    sp.GetRequiredService<ILogger<FileStore>>()));
+builder.Services.AddSingleton<MouserImport>();
+builder.Services.AddHostedService<MouserNightlyRefresh>();
+
 builder.Services.AddDbContextFactory<PinventoryDbContext>(options =>
     options.UseSqlite(builder.Configuration.GetConnectionString("Pinventory")));
 
@@ -45,6 +59,11 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+
+// Lokal gespeicherte Datenblätter und Bilder unter /files/…
+var fileStore = app.Services.GetRequiredService<FileStore>();
+Directory.CreateDirectory(fileStore.Root);
+app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvider(fileStore.Root), RequestPath = "/files" });
 
 app.UseAntiforgery();
 

@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Extensions.Options;
@@ -11,7 +12,9 @@ public class MouserOptions
     public string? ApiKey { get; set; }
 }
 
-/// <summary>Ein Treffer aus der Mouser-Suche, bereits auf das Nötige reduziert.</summary>
+public record MouserPriceBreak(int Quantity, decimal Price, string? Currency, string Display);
+
+/// <summary>Ein Treffer aus der Mouser-Suche mit allen Angaben, die Pinventory übernimmt.</summary>
 public record MouserPart(
     string MouserPartNumber,
     string ManufacturerPartNumber,
@@ -24,7 +27,23 @@ public record MouserPart(
     string? Availability,
     string? LifecycleStatus,
     string? Price,
-    IReadOnlyList<KeyValuePair<string, string>> Attributes);
+    IReadOnlyList<KeyValuePair<string, string>> Attributes)
+{
+    public IReadOnlyList<MouserPriceBreak> PriceBreaks { get; init; } = [];
+    public int? InStock { get; init; }
+    public string? LeadTime { get; init; }
+    public int? MinOrderQuantity { get; init; }
+    public int? OrderMultiple { get; init; }
+    public string? RohsStatus { get; init; }
+    public string? SuggestedReplacement { get; init; }
+    public decimal? UnitWeightKg { get; init; }
+    public string? OnOrder { get; init; }
+    public string? CountryOfOrigin { get; init; }
+    public string? Compliance { get; init; }
+
+    public string? Packaging => Attributes.FirstOrDefault(a => a.Key == "Packaging").Value;
+    public int? StandardPackQuantity => int.TryParse(Attributes.FirstOrDefault(a => a.Key == "Standard Pack Qty").Value, out var n) ? n : null;
+}
 
 public record MouserSearchResult(IReadOnlyList<MouserPart> Parts, int Total, string? Error)
 {
@@ -32,27 +51,28 @@ public record MouserSearchResult(IReadOnlyList<MouserPart> Parts, int Total, str
 }
 
 /// <summary>
-/// Schlanker Client für die Mouser Search API (Suche per Stichwort).
-/// Ergebnisse werden einen Tag lang zwischengespeichert, um das Tageslimit (1.000 Abfragen) zu schonen.
+/// Schlanker Client für die Mouser Search API (Stichwort- und Bestellnummernsuche).
+/// Ergebnisse werden einen Tag lang zwischengespeichert; Abfragen werden auf 30 pro Minute gedrosselt (Mouser-Limit).
 /// </summary>
 public class MouserClient(HttpClient http, IOptions<MouserOptions> options, ILogger<MouserClient> logger)
 {
     private static readonly ConcurrentDictionary<string, (DateTime Time, MouserSearchResult Result)> Cache = new();
     private static readonly TimeSpan CacheDuration = TimeSpan.FromDays(1);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+
+    // Drosselung: höchstens 30 Abfragen je 60 Sekunden – gilt für alle Instanzen gemeinsam.
+    private const int RequestsPerMinute = 30;
+    private static readonly SemaphoreSlim Gate = new(1, 1);
+    private static readonly Queue<DateTime> RecentRequests = new();
 
     public bool IsConfigured => !string.IsNullOrWhiteSpace(options.Value.ApiKey);
 
-    public async Task<MouserSearchResult> SearchAsync(string keyword, int records = 25, CancellationToken ct = default)
+    /// <summary>Stichwortsuche, z.B. "74hc165".</summary>
+    public Task<MouserSearchResult> SearchAsync(string keyword, int records = 25, CancellationToken ct = default)
     {
         keyword = keyword.Trim();
-        if (keyword.Length < 2) return MouserSearchResult.Fail("Bitte mindestens 2 Zeichen eingeben.");
-        if (!IsConfigured) return MouserSearchResult.Fail("Kein Mouser-API-Schlüssel hinterlegt (siehe README).");
-
-        var cacheKey = $"{keyword.ToUpperInvariant()}|{records}";
-        if (Cache.TryGetValue(cacheKey, out var cached) && DateTime.UtcNow - cached.Time < CacheDuration)
-            return cached.Result;
-
+        if (keyword.Length < 2) return Task.FromResult(MouserSearchResult.Fail("Bitte mindestens 2 Zeichen eingeben."));
         var body = new
         {
             SearchByKeywordRequest = new
@@ -64,14 +84,36 @@ public class MouserClient(HttpClient http, IOptions<MouserOptions> options, ILog
                 searchWithYourSignUpLanguage = "true",
             },
         };
+        return QueryAsync("search/keyword", $"K|{keyword.ToUpperInvariant()}|{records}", body, keyword, ct);
+    }
+
+    /// <summary>Genaue Abfrage über die Mouser-Bestellnummer (z.B. "595-SN74HC165N") – für Aktualisierungen.</summary>
+    public async Task<MouserPart?> GetByPartNumberAsync(string mouserPartNumber, bool bypassCache = false, CancellationToken ct = default)
+    {
+        var number = mouserPartNumber.Trim();
+        if (number.Length < 2) return null;
+        var body = new { SearchByPartRequest = new { mouserPartNumber = number, partSearchOptions = "Exact" } };
+        var key = $"P|{number.ToUpperInvariant()}";
+        if (bypassCache) Cache.TryRemove(key, out _);
+        var result = await QueryAsync("search/partnumber", key, body, number, ct);
+        return result.Parts.FirstOrDefault(p => p.MouserPartNumber.Equals(number, StringComparison.OrdinalIgnoreCase))
+               ?? result.Parts.FirstOrDefault();
+    }
+
+    private async Task<MouserSearchResult> QueryAsync(string path, string cacheKey, object body, string label, CancellationToken ct)
+    {
+        if (!IsConfigured) return MouserSearchResult.Fail("Kein Mouser-API-Schlüssel hinterlegt (siehe README).");
+        if (Cache.TryGetValue(cacheKey, out var cached) && DateTime.UtcNow - cached.Time < CacheDuration)
+            return cached.Result;
 
         try
         {
+            await ThrottleAsync(ct);
             // Achtung: Der Schlüssel steht in der URL – HttpClient-Logging ist in appsettings.json deshalb auf Warning gestellt.
-            var url = $"search/keyword?apiKey={Uri.EscapeDataString(options.Value.ApiKey!)}";
+            var url = $"{path}?apiKey={Uri.EscapeDataString(options.Value.ApiKey!)}";
             using var response = await http.PostAsJsonAsync(url, body, ct);
             var raw = await response.Content.ReadAsStringAsync(ct);
-            logger.LogDebug("Mouser-Antwort für \"{Keyword}\" ({Status}): {Raw}", keyword, (int)response.StatusCode,
+            logger.LogDebug("Mouser-Antwort für \"{Keyword}\" ({Status}): {Raw}", label, (int)response.StatusCode,
                 raw.Length > 4000 ? raw[..4000] + " …" : raw);
 
             if (!response.IsSuccessStatusCode)
@@ -95,27 +137,89 @@ public class MouserClient(HttpClient http, IOptions<MouserOptions> options, ILog
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
-            logger.LogWarning("Mouser-Suche fehlgeschlagen: {Message}", ex.Message);
+            logger.LogWarning("Mouser-Abfrage fehlgeschlagen: {Message}", ex.Message);
             return MouserSearchResult.Fail("Mouser ist gerade nicht erreichbar.");
         }
     }
 
-    private static MouserPart ToPart(PartDto p) => new(
-        MouserPartNumber: p.MouserPartNumber ?? "",
-        ManufacturerPartNumber: p.ManufacturerPartNumber!.Trim(),
-        Manufacturer: p.Manufacturer?.Trim() ?? "",
-        Description: p.Description?.Trim() ?? "",
-        Category: p.Category,
-        DataSheetUrl: string.IsNullOrWhiteSpace(p.DataSheetUrl) ? null : p.DataSheetUrl,
-        ProductUrl: p.ProductDetailUrl,
-        ImageUrl: p.ImagePath,
-        Availability: p.Availability,
-        LifecycleStatus: p.LifecycleStatus,
-        Price: p.PriceBreaks?.OrderBy(b => b.Quantity).FirstOrDefault()?.Price,
-        Attributes: (p.ProductAttributes ?? [])
-            .Where(a => !string.IsNullOrWhiteSpace(a.AttributeName) && !string.IsNullOrWhiteSpace(a.AttributeValue))
-            .Select(a => new KeyValuePair<string, string>(a.AttributeName!, a.AttributeValue!))
-            .ToList());
+    /// <summary>Wartet, bis eine weitere Abfrage ins Minutenlimit passt.</summary>
+    private static async Task ThrottleAsync(CancellationToken ct)
+    {
+        await Gate.WaitAsync(ct);
+        try
+        {
+            while (true)
+            {
+                var now = DateTime.UtcNow;
+                while (RecentRequests.Count > 0 && now - RecentRequests.Peek() > TimeSpan.FromSeconds(60)) RecentRequests.Dequeue();
+                if (RecentRequests.Count < RequestsPerMinute)
+                {
+                    RecentRequests.Enqueue(now);
+                    return;
+                }
+                var wait = TimeSpan.FromSeconds(60) - (now - RecentRequests.Peek()) + TimeSpan.FromMilliseconds(200);
+                await Task.Delay(wait, ct);
+            }
+        }
+        finally
+        {
+            Gate.Release();
+        }
+    }
+
+    private static int? Int(string? s) =>
+        int.TryParse((s ?? "").Replace(".", "").Replace(",", "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
+
+    private static string? Text(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private static MouserPart ToPart(PartDto p)
+    {
+        var breaks = (p.PriceBreaks ?? [])
+            .Where(b => b.Quantity > 0 && b.RawPrice is > 0)
+            .OrderBy(b => b.Quantity)
+            .Select(b => new MouserPriceBreak(b.Quantity, b.RawPrice!.Value, b.Currency, b.Price ?? b.RawPrice.Value.ToString("0.000", German)))
+            .ToList();
+
+        var onOrder = (p.AvailabilityOnOrder ?? [])
+            .Where(o => o.Quantity > 0)
+            .Select(o => o.Date is DateTime d ? $"{o.Quantity.ToString("N0", German)} am {d:dd.MM.yyyy}" : o.Quantity.ToString("N0", German))
+            .ToList();
+
+        var compliance = (p.ProductCompliance ?? [])
+            .Where(c => c.ComplianceName is "TARIC" or "ECCN" or "USHTS" && !string.IsNullOrWhiteSpace(c.ComplianceValue))
+            .Select(c => $"{c.ComplianceName} {c.ComplianceValue}")
+            .ToList();
+
+        return new MouserPart(
+            MouserPartNumber: p.MouserPartNumber ?? "",
+            ManufacturerPartNumber: p.ManufacturerPartNumber!.Trim(),
+            Manufacturer: p.Manufacturer?.Trim() ?? "",
+            Description: p.Description?.Trim() ?? "",
+            Category: Text(p.Category),
+            DataSheetUrl: Text(p.DataSheetUrl),
+            ProductUrl: Text(p.ProductDetailUrl),
+            ImageUrl: Text(p.ImagePath),
+            Availability: Text(p.Availability),
+            LifecycleStatus: Text(p.LifecycleStatus),
+            Price: breaks.FirstOrDefault()?.Display,
+            Attributes: (p.ProductAttributes ?? [])
+                .Where(a => !string.IsNullOrWhiteSpace(a.AttributeName) && !string.IsNullOrWhiteSpace(a.AttributeValue))
+                .Select(a => new KeyValuePair<string, string>(a.AttributeName!, a.AttributeValue!))
+                .ToList())
+        {
+            PriceBreaks = breaks,
+            InStock = Int(p.AvailabilityInStock) ?? (p.Availability is { } a && a.Contains("In Stock", StringComparison.OrdinalIgnoreCase) ? Int(a.Split(' ')[0]) : null),
+            LeadTime = Text(p.LeadTime),
+            MinOrderQuantity = Int(p.Min),
+            OrderMultiple = Int(p.Mult),
+            RohsStatus = Text(p.ROHSStatus),
+            SuggestedReplacement = Text(p.SuggestedReplacement),
+            UnitWeightKg = p.UnitWeightKg?.UnitWeight is double w and > 0 ? (decimal)w : null,
+            OnOrder = onOrder.Count == 0 ? null : string.Join("; ", onOrder),
+            CountryOfOrigin = Text(p.TradeCompliance?.FirstOrDefault(c => c.ComplianceName == "Country of Origin")?.ComplianceValue),
+            Compliance = compliance.Count == 0 ? null : string.Join(" · ", compliance),
+        };
+    }
 
     // ---- Antwortformat der Mouser API (nur benötigte Felder) ----
 
@@ -147,9 +251,19 @@ public class MouserClient(HttpClient http, IOptions<MouserOptions> options, ILog
         public string? ProductDetailUrl { get; set; }
         public string? ImagePath { get; set; }
         public string? Availability { get; set; }
+        public string? AvailabilityInStock { get; set; }
+        public List<OnOrderDto>? AvailabilityOnOrder { get; set; }
+        public string? LeadTime { get; set; }
         public string? LifecycleStatus { get; set; }
+        public string? Min { get; set; }
+        public string? Mult { get; set; }
+        public string? ROHSStatus { get; set; }
+        public string? SuggestedReplacement { get; set; }
+        public WeightDto? UnitWeightKg { get; set; }
         public List<AttributeDto>? ProductAttributes { get; set; }
         public List<PriceDto>? PriceBreaks { get; set; }
+        public List<ComplianceDto>? ProductCompliance { get; set; }
+        public List<ComplianceDto>? TradeCompliance { get; set; }
     }
 
     private sealed class AttributeDto
@@ -162,5 +276,24 @@ public class MouserClient(HttpClient http, IOptions<MouserOptions> options, ILog
     {
         public int Quantity { get; set; }
         public string? Price { get; set; }
+        public decimal? RawPrice { get; set; }
+        public string? Currency { get; set; }
+    }
+
+    private sealed class OnOrderDto
+    {
+        public int Quantity { get; set; }
+        public DateTime? Date { get; set; }
+    }
+
+    private sealed class WeightDto
+    {
+        public double? UnitWeight { get; set; }
+    }
+
+    private sealed class ComplianceDto
+    {
+        public string? ComplianceName { get; set; }
+        public string? ComplianceValue { get; set; }
     }
 }

@@ -495,3 +495,6 @@ $RECYCLE.BIN/
 # Claude Code (lokal, nicht versionieren)
 .claude/
 
+
+# Lokal gespeicherte Datenblätter und Produktbilder
+src/Pinventory/files/

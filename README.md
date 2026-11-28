@@ -7,7 +7,7 @@ Kleine Lagerverwaltung für Elektronik-Bauteile – Blazor Web-App (.NET 10) mit
 - **Schnellerfassung** zum Einlagern am Stück – komplett per Tastatur (siehe unten)
 - **Bauformen** als Auswahlliste – ca. 125 Standard-Gehäuse (0201–2512, SOT, SOIC, QFN, DIP, TO, Axial …) sind vorab angelegt und unter *Bauformen* erweiterbar
 - **Kategorie-Eigenschaften** wie Vorwärtsspannung bei Dioden oder R_DS(on) bei MOSFETs – erscheinen automatisch, sobald die Kategorie gewählt ist (siehe unten)
-- **Mouser-Suche**: Teilenummer tippen, `F2` – Hersteller, Beschreibung, Datenblatt und Bauform werden übernommen (siehe unten)
+- **Mouser-Suche**: Teilenummer tippen, `F2` – Kategorie, Wert, Eigenschaften, Bauform, Hersteller, Datenblatt sowie Preise, Bestand und Lieferzeit werden übernommen; **Preisverlauf** und nächtliche Aktualisierung (siehe unten)
 - **Bauteile mit mehreren Bauformen**: ein Bauteil (z.B. *74HC165*) hat Ausführungen je Bauform (DIP-16, SOIC-16 …) mit Hersteller, Teilenummer, Mouser-Nr., Datenblatt und Mindestbestand – und Bestand an beliebig vielen Lagerorten (siehe unten)
 - **Dubletten-Warnung** schon beim Tippen: gleiches Bauteil in gleicher Bauform wird nicht doppelt angelegt, sondern nachgefüllt
 - **Kategorien** beliebig verschachtelt
@@ -88,6 +88,23 @@ die Bauform. Als Name wird ein vorhandenes Bauteil genommen, dessen Name in der 
 Bei einem vorhandenen Bauteil sucht `F2` im Dialog *Bauform hinzufügen* bzw. *Ausführung bearbeiten*. Mouser liefert das Gehäuse nicht als eigenes Feld; es wird aus Beschreibung und
 Bildname erkannt (z.B. `PDIP-16` → *DIP-16*, `SO16` → *SOIC-16*). Klappt das nicht, springt der Cursor ins Feld *Bauform*.
 
+**Was zusätzlich übernommen wird:**
+
+- **Kategorie** – zuerst aus gelernten Zuordnungen (jede Übernahme merkt sich „Mouser-Kategorie → eigene Kategorie“),
+  sonst über Stichwortregeln (*Thick Film Resistors* → Widerstände, *MOSFETs* → MOSFETs …).
+- **Wert und Eigenschaften** aus der Beschreibung: z.B. *„… 0805, 10kOhms, 1%, 1/8W“* → Wert `10kΩ`, Toleranz `1 %`,
+  Leistung `0,125 W`, Technologie *Dickschicht*. Passive Bauteile heißen dann „Widerstand“, „Kondensator“ … – so landen
+  0805 und 0603 als Bauformen beim selben Bauteil *Widerstand 10kΩ*. Es werden nur leere Felder gefüllt.
+- **Mouser-Angaben** je Ausführung (Bauteilseite → *Ausführungen*): Lebenszyklus, Mouser-Lagerbestand, Lieferzeit,
+  bestellte Mengen, RoHS, Mindestmenge/Vielfaches, Verpackung, Gewicht, Ursprungsland, Zolltarif/ECCN, Nachfolger.
+- **Preisstaffel und Preisverlauf**: jede Abfrage speichert die Preise (bei Änderung bzw. höchstens einmal am Tag);
+  das Diagramm zeigt die Staffeln 1 / 10 / 100 Stück über die Zeit. *Bei Mouser aktualisieren* fragt sofort neu ab.
+- **Nächtliche Aktualisierung** um 03:00 Uhr für alle Ausführungen mit Bestand oder Mindestbestand (höchstens 200 je
+  Nacht, gedrosselt auf das Mouser-Limit). Abschalten in `appsettings.json`: `"Pinventory": { "MouserNightlyRefresh": false }`.
+- **Datenblatt und Bild** werden – wenn der Server es erlaubt – lokal im Ordner `src/Pinventory/files` gespeichert.
+  Mouser selbst blockt automatische Downloads; dann bleibt der Online-Link, und das PDF lässt sich auf der Bauteilseite
+  hochladen. Technische Werte, die nicht in der Beschreibung stehen, liefert die Mouser-Suche leider nicht.
+
 **Einrichtung (einmalig):** Kostenlosen API-Schlüssel für die *Search API* unter <https://www.mouser.com/apihome> beantragen
 und lokal hinterlegen – er landet so nicht im Repository:
 
@@ -123,7 +140,8 @@ im Heimnetz kann sie jeder öffnen, der die Adresse kennt.
 
 ## Daten
 
-Die Datenbank liegt in `src/Pinventory/pinventory.db`. Zum Sichern einfach diese Datei kopieren.
+Die Datenbank liegt in `src/Pinventory/pinventory.db`, Datenblätter und Bilder in `src/Pinventory/files`.
+Zum Sichern beides kopieren.
 Sie wird beim ersten Start automatisch angelegt und mit Startkategorien befüllt.
 
 ## Datenmodell ändern
