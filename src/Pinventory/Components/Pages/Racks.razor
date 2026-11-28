@@ -1,0 +1,167 @@
+@page "/racks"
+@page "/racks/{Id:int}"
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>Regalansicht · Pinventory</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-4">Regalansicht</MudText>
+
+@if (!loaded)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (racks.Count == 0)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+        Noch keine Regale angelegt. <MudLink Href="locations">Unter Lagerorte ein Regal anlegen</MudLink> – mit Ebenen und Boxen in einem Schritt.
+    </MudAlert>
+}
+else
+{
+    <div class="d-flex align-center flex-wrap gap-3 mb-4">
+        <MudSelect T="int" Value="rack?.Id ?? 0" ValueChanged="SelectRack" Label="Regal" Variant="Variant.Outlined"
+                   Margin="Margin.Dense" Dense="true" Style="min-width: 16rem">
+            @foreach (var r in racks)
+            {
+                <MudSelectItem T="int" Value="r.Id">@RackLabel(r)</MudSelectItem>
+            }
+        </MudSelect>
+        <form @onsubmit="JumpAsync" style="min-width: 14rem">
+            <MudTextField @bind-Value="jump" Placeholder="Lagernummer, z.B. 1-02-03" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.ArrowForward" OnAdornmentClick="JumpAsync" />
+        </form>
+        <MudSpacer />
+        <div class="d-flex gap-3 align-center rack-legend">
+            <span><span class="rack-swatch rack-ok"></span> belegt</span>
+            <span><span class="rack-swatch rack-low"></span> nachbestellen</span>
+            <span><span class="rack-swatch rack-empty"></span> leer</span>
+        </div>
+        @if (rack is not null)
+        {
+            <MudButton Href="@($"labels?root={rack.Id}")" Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.QrCode2">
+                Etiketten
+            </MudButton>
+        }
+    </div>
+
+    @if (rack is not null)
+    {
+        <div class="rack-grid" style="grid-template-columns: 3.5rem repeat(@columns, minmax(7.5rem, 1fr))">
+            @foreach (var level in levels)
+            {
+                var boxes = Lager.Ordered(nodes.Where(n => n.ParentId == level.Id)).ToList();
+                <div class="rack-level">@(level.Number is int n ? $"E {n:00}" : level.Name)</div>
+                @if (boxes.Count == 0)
+                {
+                    @Tile(level, columns)
+                }
+                else
+                {
+                    @foreach (var box in boxes)
+                    {
+                        @Tile(box, 1)
+                    }
+                    @for (var i = boxes.Count; i < columns; i++)
+                    {
+                        <div></div>
+                    }
+                }
+            }
+        </div>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">Oberste Ebene oben. Klick auf eine Box zeigt Inhalt, Mengen und Umbuchen.</MudText>
+    }
+}
+
+@code {
+    [Parameter] public int? Id { get; set; }
+
+    private record BoxInfo(int Entries, int Pieces, bool Low, List<string> Titles);
+
+    private bool loaded;
+    private List<StorageLocation> nodes = [];
+    private Dictionary<int, string> codes = [];
+    private List<StorageLocation> racks = [];
+    private StorageLocation? rack;
+    private List<StorageLocation> levels = [];
+    private int columns = 1;
+    private Dictionary<int, BoxInfo> info = [];
+    private string? jump;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        nodes = await db.StorageLocations.AsNoTracking().ToListAsync();
+        codes = Lager.Codes(nodes);
+        racks = Lager.Ordered(nodes.Where(n => n.Kind == LocationKind.Regal)).ToList();
+        if (racks.Count == 0) racks = Lager.Ordered(nodes.Where(n => n.ParentId == null && nodes.Any(c => c.ParentId == n.Id))).ToList();
+
+        rack = racks.FirstOrDefault(r => r.Id == Id) ?? racks.FirstOrDefault();
+        if (rack is not null)
+        {
+            // Oberste Ebene oben – wie im echten Regal.
+            levels = Lager.Ordered(nodes.Where(n => n.ParentId == rack.Id)).Reverse().ToList();
+            columns = Math.Max(1, levels.Select(l => nodes.Count(n => n.ParentId == l.Id)).DefaultIfEmpty(1).Max());
+
+            var subtree = Tree.SelfAndDescendants(nodes, rack.Id);
+            var stock = await db.StockItems.AsNoTracking()
+                .Where(s => s.StorageLocationId != null && subtree.Contains(s.StorageLocationId.Value))
+                .Select(s => new
+                {
+                    LocationId = s.StorageLocationId!.Value,
+                    s.Quantity,
+                    s.PartVariant!.Part!.Name,
+                    s.PartVariant.Part.Value,
+                    s.PartVariant.MinQuantity,
+                    Total = s.PartVariant.Stock.Sum(x => x.Quantity),
+                })
+                .ToListAsync();
+
+            // Jede Box zählt auch, was in ihren Fächern liegt.
+            info = subtree.ToDictionary(id => id, id =>
+            {
+                var ids = Tree.SelfAndDescendants(nodes, id);
+                var items = stock.Where(s => ids.Contains(s.LocationId) && s.Quantity > 0).ToList();
+                return new BoxInfo(items.Count, items.Sum(s => s.Quantity),
+                    items.Any(s => s.MinQuantity > 0 && s.Total < s.MinQuantity),
+                    items.Select(s => Inventory.Title(s.Name, s.Value)).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList());
+            });
+        }
+        loaded = true;
+    }
+
+    private void SelectRack(int id) => Nav.NavigateTo($"racks/{id}");
+
+    private string RackLabel(StorageLocation r) =>
+        string.IsNullOrEmpty(r.Description) ? Lager.Label(r) : $"{Lager.Label(r)} · {r.Description}";
+
+    private string LinkOf(StorageLocation n) => codes.TryGetValue(n.Id, out var c) ? $"l/{c}" : $"locations/{n.Id}";
+
+    private RenderFragment Tile(StorageLocation node, int span) => __builder =>
+    {
+        var i = info.GetValueOrDefault(node.Id) ?? new BoxInfo(0, 0, false, []);
+        var css = i.Entries == 0 ? "rack-empty" : i.Low ? "rack-low" : "rack-ok";
+        var customName = node.Name != Lager.Label(node) && node.Name != $"{node.Kind} {node.Number}";
+        <a class="rack-tile @css" href="@LinkOf(node)" style="grid-column: span @span" title="@string.Join(", ", i.Titles)">
+            <span class="rack-code">@(codes.GetValueOrDefault(node.Id) ?? node.Name)</span>
+            @if (customName)
+            {
+                <span class="rack-name">@node.Name</span>
+            }
+            else if (i.Titles.Count > 0)
+            {
+                <span class="rack-name">@string.Join(", ", i.Titles.Take(2))@(i.Titles.Count > 2 ? " …" : "")</span>
+            }
+            <span class="rack-count">@(i.Entries == 0 ? "leer" : $"{i.Entries} {(i.Entries == 1 ? "Teil" : "Teile")} · {i.Pieces} Stk.")</span>
+        </a>
+    };
+
+    private Task JumpAsync()
+    {
+        var target = Lager.FindByCode(nodes, jump);
+        if (target is null) Snackbar.Add($"Lagernummer „{jump}“ nicht gefunden.", Severity.Warning);
+        else Nav.NavigateTo(LinkOf(target));
+        return Task.CompletedTask;
+    }
+}

@@ -331,7 +331,7 @@ else
         await using var db = await DbFactory.CreateDbContextAsync();
         categories = await db.Categories.AsNoTracking().ToListAsync();
         categoryTree = Tree.Flatten(categories);
-        locationTree = Tree.Flatten(await db.StorageLocations.AsNoTracking().ToListAsync());
+        locationTree = Lager.Entries(await db.StorageLocations.AsNoTracking().ToListAsync());
         categoryPaths = categoryTree.ToDictionary(e => e.Node.Id, e => e.Path);
         locationPaths = locationTree.ToDictionary(e => e.Node.Id, e => e.Path);
         packages = await db.Packages.AsNoTracking().ToListAsync();
@@ -638,12 +638,13 @@ else
                 Snackbar.Add($"Bauform {entry.Package ?? "ohne Bauform"} bei \"{Inventory.Title(entry.Name, entry.Value)}\" wieder entfernt.", Severity.Info);
                 break;
             default:
-                var stock = entry.StockId is int sid ? await db.StockItems.FindAsync(sid) : null;
+                var stock = entry.StockId is int sid ? await db.StockItems.AsNoTracking().FirstOrDefaultAsync(s => s.Id == sid) : null;
                 if (stock is not null)
                 {
-                    stock.Quantity = Math.Max(0, stock.Quantity - entry.Amount);
-                    if (entry.StockCreated && stock.Quantity == 0) db.StockItems.Remove(stock);
-                    await db.SaveChangesAsync();
+                    var (saved, _) = await Inventory.AddStockAsync(db, stock.PartVariantId, stock.StorageLocationId, -entry.Amount,
+                        MovementType.Korrektur, "Schnellerfassung rückgängig");
+                    if (entry.StockCreated && saved.Quantity == 0)
+                        await db.StockItems.Where(s => s.Id == saved.Id).ExecuteDeleteAsync();
                     Snackbar.Add($"Bestand von \"{Inventory.Title(entry.Name, entry.Value)}\" um {entry.Amount} verringert.", Severity.Info);
                 }
                 break;

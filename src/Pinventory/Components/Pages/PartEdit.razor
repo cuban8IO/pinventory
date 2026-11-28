@@ -40,7 +40,12 @@ else
                 </MudButton>
             </div>
             <StockTable Part="model" LocationPaths="locationPaths" PackageNames="packageNames"
-                        EditVariant="EditVariantAsync" AddStock="AddStockAsync" DeleteStock="DeleteStockAsync" />
+                        EditVariant="EditVariantAsync" AddStock="AddStockAsync" DeleteStock="DeleteStockAsync" Transfer="TransferAsync" />
+            <div class="d-flex justify-end mt-1">
+                <MudButton Href="@($"movements?part={model.Id}")" Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.History">
+                    Buchungen
+                </MudButton>
+            </div>
         </MudPaper>
     }
 
@@ -268,7 +273,7 @@ else
 
         categories = await db.Categories.AsNoTracking().ToListAsync();
         categoryTree = Tree.Flatten(categories);
-        locationTree = Tree.Flatten(await db.StorageLocations.AsNoTracking().ToListAsync());
+        locationTree = Lager.Entries(await db.StorageLocations.AsNoTracking().ToListAsync());
         locationPaths = locationTree.ToDictionary(e => e.Node.Id, e => e.Path);
         packages = await db.Packages.AsNoTracking().OrderBy(p => p.SortOrder).ToListAsync();
         packageNames = packages.ToDictionary(p => p.Id, p => p.Name);
@@ -535,6 +540,15 @@ else
         var lastLocation = v.Stock.OrderByDescending(s => s.UpdatedAt).FirstOrDefault()?.StorageLocationId;
         var title = $"{Inventory.Title(model.Name, model.Value)} · {Inventory.Describe(v, PackageName(v.PackageId))}";
         if (await StockDialog.ShowAsync(Dialogs, v.Id, title, locationTree, lastLocation))
+            await ReloadStockAsync();
+    }
+
+    private async Task TransferAsync(StockItem s)
+    {
+        if (model is null) return;
+        var v = model.Variants.First(x => x.Id == s.PartVariantId);
+        var title = $"{Inventory.Title(model.Name, model.Value)} · {Inventory.Describe(v, PackageName(v.PackageId))}";
+        if (await TransferDialog.ShowAsync(Dialogs, s, title, locationTree))
             await ReloadStockAsync();
     }
 

@@ -479,6 +479,47 @@ namespace Pinventory.Data.Migrations
                     b.ToTable("StockItems");
                 });
 
+            modelBuilder.Entity("Pinventory.Data.StockMovement", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("FromLocationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PartVariantId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("ToLocationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedAt");
+
+                    b.HasIndex("FromLocationId");
+
+                    b.HasIndex("PartVariantId");
+
+                    b.HasIndex("ToLocationId");
+
+                    b.ToTable("StockMovements");
+                });
+
             modelBuilder.Entity("Pinventory.Data.StorageLocation", b =>
                 {
                     b.Property<int>("Id")
@@ -489,10 +530,16 @@ namespace Pinventory.Data.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
 
+                    b.Property<int>("Kind")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("TEXT");
+
+                    b.Property<int?>("Number")
+                        .HasColumnType("INTEGER");
 
                     b.Property<int?>("ParentId")
                         .HasColumnType("INTEGER");
@@ -588,6 +635,31 @@ namespace Pinventory.Data.Migrations
                     b.Navigation("PartVariant");
 
                     b.Navigation("StorageLocation");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.StockMovement", b =>
+                {
+                    b.HasOne("Pinventory.Data.StorageLocation", "FromLocation")
+                        .WithMany()
+                        .HasForeignKey("FromLocationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Pinventory.Data.PartVariant", "PartVariant")
+                        .WithMany()
+                        .HasForeignKey("PartVariantId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Pinventory.Data.StorageLocation", "ToLocation")
+                        .WithMany()
+                        .HasForeignKey("ToLocationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("FromLocation");
+
+                    b.Navigation("PartVariant");
+
+                    b.Navigation("ToLocation");
                 });
 
             modelBuilder.Entity("Pinventory.Data.StorageLocation", b =>

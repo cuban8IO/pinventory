@@ -7,6 +7,7 @@ public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) 
     public DbSet<Part> Parts => Set<Part>();
     public DbSet<PartVariant> PartVariants => Set<PartVariant>();
     public DbSet<StockItem> StockItems => Set<StockItem>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<StorageLocation> StorageLocations => Set<StorageLocation>();
     public DbSet<Package> Packages => Set<Package>();
@@ -79,6 +80,17 @@ public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) 
                 .HasForeignKey(s => s.StorageLocationId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(s => new { s.PartVariantId, s.StorageLocationId });
         });
+        modelBuilder.Entity<StockMovement>(e =>
+        {
+            e.HasOne(m => m.PartVariant).WithMany()
+                .HasForeignKey(m => m.PartVariantId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(m => m.FromLocation).WithMany()
+                .HasForeignKey(m => m.FromLocationId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(m => m.ToLocation).WithMany()
+                .HasForeignKey(m => m.ToLocationId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(m => m.CreatedAt);
+        });
+
         modelBuilder.Entity<Category>().HasData(SeedCategories());
     }
 
@@ -89,6 +101,10 @@ public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) 
         {
             if (entry.State == EntityState.Added) entry.Entity.CreatedAt = now;
             if (entry.State is EntityState.Added or EntityState.Modified) entry.Entity.UpdatedAt = now;
+        }
+        foreach (var entry in ChangeTracker.Entries<StockMovement>())
+        {
+            if (entry.State == EntityState.Added && entry.Entity.CreatedAt == default) entry.Entity.CreatedAt = now;
         }
         return base.SaveChangesAsync(cancellationToken);
     }
