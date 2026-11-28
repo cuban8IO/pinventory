@@ -99,3 +99,36 @@ kbd {
         align-items: center;
         justify-content: center;
     }
+
+/* ---- Layout: flach mit feinen Linien statt Schatten ---- */
+.app-bar {
+    border-bottom: 1px solid var(--mud-palette-lines-default);
+}
+
+.app-drawer {
+    border-right: 1px solid var(--mud-palette-lines-default);
+}
+
+.app-title {
+    font-weight: 600;
+    letter-spacing: -.01em;
+}
+
+/* Navigation als abgerundete "Pillen", aktiver Eintrag farbig hinterlegt */
+.app-drawer .mud-nav-link {
+    border-radius: 8px;
+    margin: 2px 8px;
+    width: auto;
+}
+
+    .app-drawer .mud-nav-link.active {
+        background-color: color-mix(in srgb, var(--mud-palette-primary) 12%, transparent);
+        font-weight: 600;
+    }
+
+/* Karten und Tabellen: Linie statt Schatten */
+.mud-paper.mud-elevation-1,
+.mud-paper.mud-elevation-2 {
+    box-shadow: none;
+    border: 1px solid var(--mud-palette-lines-default);
+}
