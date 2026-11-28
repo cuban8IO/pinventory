@@ -349,3 +349,77 @@ public class CategoryMapping
     public int CategoryId { get; set; }
     public Category? Category { get; set; }
 }
+public enum ProjectStatus
+{
+    Planung = 0,
+    Beschaffung = 1,
+    Aufbau = 2,
+    Fertig = 3,
+    Archiviert = 4,
+}
+
+/// <summary>Ein Projekt (z.B. eine Platine) mit Stückliste.</summary>
+public class Project : ITimestamped
+{
+    public int Id { get; set; }
+
+    [Required(ErrorMessage = "Name ist erforderlich.")]
+    [MaxLength(200)]
+    public string Name { get; set; } = "";
+
+    [MaxLength(2000)]
+    public string? Description { get; set; }
+
+    public ProjectStatus Status { get; set; }
+
+    /// <summary>Wie oft wird gebaut (Anzahl Platinen) – multipliziert die Mengen der Stückliste.</summary>
+    [Range(1, 100000)]
+    public int BuildQuantity { get; set; } = 1;
+
+    /// <summary>Lagerort für die kommissionierten Teile (z.B. eine Box im Projektlager).</summary>
+    public int? StorageLocationId { get; set; }
+    public StorageLocation? StorageLocation { get; set; }
+
+    public List<ProjectItem> Items { get; set; } = [];
+
+    public DateTime CreatedAt { get; set; }
+    public DateTime UpdatedAt { get; set; }
+}
+
+/// <summary>
+/// Position der Stückliste: verweist auf ein Bauteil (optional auf eine bestimmte Ausführung) –
+/// oder beschreibt ein Teil, das es im Lager noch nicht gibt (z.B. aus einer importierten BOM).
+/// </summary>
+public class ProjectItem
+{
+    public int Id { get; set; }
+
+    public int ProjectId { get; set; }
+    public Project? Project { get; set; }
+
+    public int? PartId { get; set; }
+    public Part? Part { get; set; }
+
+    public int? PartVariantId { get; set; }
+    public PartVariant? PartVariant { get; set; }
+
+    /// <summary>Menge je Platine.</summary>
+    [Range(0, 1000000)]
+    public int Quantity { get; set; } = 1;
+
+    /// <summary>Bestückungsreferenzen, z.B. "R1, R2, R7".</summary>
+    [MaxLength(2000)]
+    public string? References { get; set; }
+
+    // Beschreibung für Positionen ohne Lagerbezug (bzw. Angaben aus der BOM).
+    [MaxLength(200)] public string? Name { get; set; }
+    [MaxLength(50)] public string? Value { get; set; }
+    [MaxLength(100)] public string? Footprint { get; set; }
+    [MaxLength(100)] public string? Manufacturer { get; set; }
+    [MaxLength(100)] public string? PartNumber { get; set; }
+    [MaxLength(100)] public string? MouserPartNumber { get; set; }
+    [MaxLength(50)] public string? LcscPartNumber { get; set; }
+    [MaxLength(500)] public string? Note { get; set; }
+
+    public int SortOrder { get; set; }
+}

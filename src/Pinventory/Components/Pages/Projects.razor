@@ -1,0 +1,121 @@
+@page "/projects"
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<PageTitle>Projekte · Pinventory</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-1">Projekte</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+    Ein Projekt sammelt die benötigten Bauteile (Stückliste) – mit Abgleich gegen das Lager, Fehlteilliste und Kommissionierung.
+</MudText>
+
+<MudPaper Outlined="true" Class="pa-3 mb-4">
+    <form @onsubmit="CreateAsync" class="d-flex flex-wrap gap-2 align-center">
+        <MudTextField @bind-Value="newName" Label="Neues Projekt" Placeholder="z.B. Wetterstation Rev. B" Variant="Variant.Outlined"
+                      Margin="Margin.Dense" Immediate="true" Style="min-width: 18rem" />
+        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">
+            Anlegen
+        </MudButton>
+        <MudSpacer />
+        <MudSwitch T="bool" @bind-Value="showArchived" Label="Archivierte zeigen" Color="Color.Primary" />
+    </form>
+</MudPaper>
+
+@if (rows is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else if (rows.Count == 0)
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Noch keine Projekte. Leg oben eins an.</MudAlert>
+}
+else
+{
+    <MudSimpleTable Dense="true" Hover="true" Outlined="true" Elevation="0">
+        <thead>
+            <tr>
+                <th>Projekt</th>
+                <th>Status</th>
+                <th style="text-align: right">Platinen</th>
+                <th style="text-align: right">Positionen</th>
+                <th>Verfügbarkeit</th>
+                <th>Geändert</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var r in rows.Where(r => showArchived || r.Project.Status != ProjectStatus.Archiviert))
+            {
+                <tr style="cursor: pointer" @onclick="@(() => Nav.NavigateTo($"projects/{r.Project.Id}"))">
+                    <td>
+                        <b>@r.Project.Name</b>
+                        @if (!string.IsNullOrEmpty(r.Project.Description))
+                        {
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block text-truncate" Style="max-width: 28rem">@r.Project.Description</MudText>
+                        }
+                    </td>
+                    <td><MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="StatusColor(r.Project.Status)">@r.Project.Status</MudChip></td>
+                    <td style="text-align: right">@r.Project.BuildQuantity</td>
+                    <td style="text-align: right">@r.Positions</td>
+                    <td>
+                        @if (r.Positions == 0)
+                        {
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">leer</MudText>
+                        }
+                        else if (r.Missing == 0)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Success">alles da</MudChip>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning">@r.Missing fehlen</MudChip>
+                        }
+                    </td>
+                    <td><MudText Typo="Typo.caption">@r.Project.UpdatedAt.ToLocalTime().ToString("g")</MudText></td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+}
+
+@code {
+    private record Row(Project Project, int Positions, int Missing);
+
+    private List<Row>? rows;
+    private string? newName;
+    private bool showArchived;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var projects = await db.Projects.AsNoTracking().Include(p => p.Items).OrderByDescending(p => p.UpdatedAt).ToListAsync();
+        var parts = await db.Parts.AsNoTracking().Include(p => p.Variants).ThenInclude(v => v.Stock).AsSplitQuery().ToListAsync();
+        var locations = await db.StorageLocations.AsNoTracking().ToListAsync();
+        rows = projects.Select(p =>
+        {
+            var statuses = ProjectPlanner.Evaluate(p, parts, locations, new Dictionary<int, string>(), new Dictionary<int, List<PriceSnapshot>>());
+            return new Row(p, p.Items.Count, statuses.Count(s => s.Missing > 0));
+        }).ToList();
+    }
+
+    public static Color StatusColor(ProjectStatus status) => status switch
+    {
+        ProjectStatus.Planung => Color.Default,
+        ProjectStatus.Beschaffung => Color.Warning,
+        ProjectStatus.Aufbau => Color.Info,
+        ProjectStatus.Fertig => Color.Success,
+        _ => Color.Dark,
+    };
+
+    private async Task CreateAsync()
+    {
+        var name = newName?.Trim();
+        if (string.IsNullOrEmpty(name)) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var project = new Project { Name = name };
+        db.Projects.Add(project);
+        await db.SaveChangesAsync();
+        Snackbar.Add($"Projekt \"{name}\" angelegt.", Severity.Success);
+        Nav.NavigateTo($"projects/{project.Id}");
+    }
+}
