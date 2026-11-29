@@ -1,0 +1,48 @@
+name: Website
+
+# Publishes website/ to GitHub Pages (https://pinventory.cuban8io.net).
+# Repository settings → Pages → Source: "GitHub Actions".
+on:
+  push:
+    branches: [main]
+    paths:
+      - "website/**"
+      - "deploy/**"
+      - "docker-compose.yml"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Assemble site
+        run: |
+          mkdir -p _site
+          cp -r website/. _site/
+          # Short install URLs: https://pinventory.cuban8io.net/install.sh and /lxc.sh
+          cp deploy/install.sh _site/install.sh
+          cp deploy/proxmox/pinventory.sh _site/lxc.sh
+          cp docker-compose.yml _site/docker-compose.yml
+          sed -i "s|<lastmod>.*</lastmod>|<lastmod>$(date -u +%F)</lastmod>|" _site/sitemap.xml
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
