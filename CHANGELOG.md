@@ -21,6 +21,13 @@ The first public release.
 - **Mouser integration**: search by keyword or part number, automatic category and attribute detection from the description, lifecycle, stock, lead time, RoHS, packaging, country of origin, price breaks with a **price history chart** and a nightly refresh.
 - **Projects** with a bill of materials, availability check, cost estimate, picking into a project location, consumption booking and a missing-parts CSV for the Mouser cart.
 - **BOM import** from KiCad and JLCPCB with column detection, value normalisation (`4k7` = 4.7 kΩ), package detection from footprints, inventory matching, ranked Mouser candidates and an order suggestion.
+- **English and German** user interface (English by default, switchable in the top bar or the settings); the starter
+  categories, attributes and packages can be translated between both languages.
+- **Docker image** (`ghcr.io/cuban8io/pinventory`, amd64 and arm64) and `docker-compose.yml`.
+- **Proxmox VE LXC script** and a **Linux installer** for Debian/Ubuntu with an `update` command for the latest release
+  (`update`) or the development build (`update --dev`), automatic database backup and rollback.
+- Automatic **release and development builds** via GitHub Actions.
+- **Website** at [pinventory.cuban8io.net](https://pinventory.cuban8io.net) and an English and German README.
 - Light and dark theme.
 
 [Unreleased]: https://github.com/cuban8IO/pinventory/compare/v1.0.0...HEAD
