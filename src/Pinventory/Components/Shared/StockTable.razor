@@ -118,6 +118,12 @@ else
                         @if (HasStockActions)
                         {
                             <td style="white-space: nowrap">
+                                @if (s is not null && Transfer.HasDelegate && s.Quantity > 0)
+                                {
+                                    <MudTooltip Text="Umbuchen">
+                                        <MudIconButton Icon="@Icons.Material.Filled.SwapHoriz" Size="Size.Small" OnClick="() => Transfer.InvokeAsync(s)" />
+                                    </MudTooltip>
+                                }
                                 @if (s is not null && DeleteStock.HasDelegate)
                                 {
                                     <MudTooltip Text="Bestandseintrag entfernen">
@@ -146,8 +152,9 @@ else
     [Parameter] public EventCallback<PartVariant> EditVariant { get; set; }
     [Parameter] public EventCallback<PartVariant> AddStock { get; set; }
     [Parameter] public EventCallback<StockItem> DeleteStock { get; set; }
+    [Parameter] public EventCallback<StockItem> Transfer { get; set; }
 
-    private bool HasStockActions => DeleteStock.HasDelegate;
+    private bool HasStockActions => DeleteStock.HasDelegate || Transfer.HasDelegate;
 
     private IEnumerable<PartVariant> OrderedVariants =>
         Part.Variants.OrderBy(v => PackageName(v), StringComparer.CurrentCultureIgnoreCase).ThenBy(v => v.Id);

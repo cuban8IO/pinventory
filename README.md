@@ -10,7 +10,8 @@ Kleine Lagerverwaltung für Elektronik-Bauteile – Blazor Web-App (.NET 10) mit
 - **Mouser-Suche**: Teilenummer tippen, `F2` – Hersteller, Beschreibung, Datenblatt und Bauform werden übernommen (siehe unten)
 - **Bauteile mit mehreren Bauformen**: ein Bauteil (z.B. *74HC165*) hat Ausführungen je Bauform (DIP-16, SOIC-16 …) mit Hersteller, Teilenummer, Mouser-Nr., Datenblatt und Mindestbestand – und Bestand an beliebig vielen Lagerorten (siehe unten)
 - **Dubletten-Warnung** schon beim Tippen: gleiches Bauteil in gleicher Bauform wird nicht doppelt angelegt, sondern nachgefüllt
-- **Kategorien** und **Lagerorte** beliebig verschachtelt (z.B. *Regal A › Sortimentskasten 2 › Fach 14*)
+- **Kategorien** beliebig verschachtelt
+- **Regale mit Ebenen und Boxen** und Lagernummern wie `1-02-03` – mit **Regalansicht**, **QR-Etiketten** fürs Handy, **Umbuchen** und **Buchungsprotokoll** (siehe unten)
 - **Schnellsuche** über alle Felder – mehrere Wörter werden kombiniert (`10k 0805`)
 - Filter nach Kategorie / Lagerort (inkl. Unterebenen) und „nur nachbestellen“
 - Menge direkt in der Liste per **−/+** anpassen; aufgeklappt zeigt jede Zeile Bauform × Lagerort × Menge
@@ -50,6 +51,19 @@ Tipp: Das ⚡-Symbol bei einem Lagerort oder der Button in der gefilterten Baute
 Die Detailseite eines Bauteils zeigt den Bestand als Tabelle. Dort lässt sich je Ausführung einlagern (auch an einem
 weiteren Lagerort), die Ausführung bearbeiten oder eine **Bauform hinzufügen**. Der Mindestbestand gilt je Ausführung
 über alle Lagerorte.
+
+## Lager: Regale, Lagernummern und QR-Etiketten
+
+Unter **Lagerorte** legt *Regal anlegen* ein Regal mit allen Ebenen und Boxen in einem Schritt an (z.B. 4 Ebenen × 5 Boxen).
+Jede Stufe hat eine Nummer, daraus ergibt sich die **Lagernummer** `Regal-Ebene-Box`, z.B. `1-02-03`.
+Die Nummer funktioniert überall als Suche: in der Schnellerfassung `1-02-03` tippen, `Tab` – fertig.
+Haupt- und Projektlager trennt man einfach über die Regalnummer (z.B. Regal 1–8 Hauptlager, Regal 9 Projektlager).
+
+- **Regalansicht**: das Regal als Raster (oberste Ebene oben), Boxen farbig nach belegt / nachbestellen / leer.
+- **Box-Seite** (`/l/1-02-03`): Inhalt mit Mengen, `−`/`+`, **Umbuchen** an einen anderen Lagerort, „Hier einlagern“.
+- **Etiketten**: QR-Code + Lagernummer + Lage (+ Inhalt) für jede Box, direkt druckbar (70 × 30 mm).
+  Der QR-Code öffnet auf dem Handy die Box-Seite.
+- **Buchungen**: jeder Zugang, jede Entnahme und Umbuchung wird protokolliert – filterbar nach Lagerort, Art und Bauteil.
 
 ## Kategorie-Eigenschaften
 
@@ -91,13 +105,21 @@ dotnet run --project src/Pinventory --launch-profile http
 
 Dann im Browser <http://localhost:5285> öffnen.
 
-**Vom Handy / anderen Geräten im Netz** erreichbar machen:
+**Vom Handy** (QR-Etiketten) bzw. von anderen Geräten im Heimnetz: mit dem Profil `lan` starten –
 
 ```powershell
-dotnet run --project src/Pinventory --urls http://0.0.0.0:5285
+dotnet run --project src/Pinventory --launch-profile lan
 ```
 
-(Port 5285 muss dafür in der Windows-Firewall freigegeben sein.)
+– und Port 5285 einmalig in der Windows-Firewall freigeben (PowerShell **als Administrator**):
+
+```powershell
+New-NetFirewallRule -DisplayName "Pinventory" -Direction Inbound -Protocol TCP -LocalPort 5285 -Action Allow -Profile Private
+```
+
+Die Etiketten-Seite schlägt die Adresse des PCs im Netz vor (z.B. `http://192.168.178.20:5285/`). Feste Adresse für die
+QR-Codes optional in `appsettings.json` unter `Pinventory:PublicBaseUrl`. Hinweis: Die App hat keine Anmeldung –
+im Heimnetz kann sie jeder öffnen, der die Adresse kennt.
 
 ## Daten
 

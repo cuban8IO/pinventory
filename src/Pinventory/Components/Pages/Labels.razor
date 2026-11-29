@@ -1,0 +1,150 @@
+@page "/labels"
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+@inject NavigationManager Nav
+@inject IConfiguration Config
+@inject IJSRuntime JS
+
+<PageTitle>Etiketten · Pinventory</PageTitle>
+
+<div class="no-print">
+    <MudText Typo="Typo.h4" Class="mb-1">Etiketten</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+        QR-Code mit Lagernummer für jede Box. Mit dem Handy scannen → die Box-Seite mit Inhalt öffnet sich.
+    </MudText>
+
+    <MudPaper Outlined="true" Class="pa-4 mb-4">
+        <MudGrid Spacing="2">
+            <MudItem xs="12" md="5">
+                <LocationPicker Locations="entries" Value="rootId" ValueChanged="OnRootChanged" Label="Für Lagerort (inkl. Unterorte)"
+                                HelperText="leer = alle Lagerorte" />
+            </MudItem>
+            <MudItem xs="12" md="4">
+                <MudTextField @bind-Value="baseUrl" Label="Adresse im QR-Code" Variant="Variant.Outlined" Immediate="true" DebounceInterval="300"
+                              HelperText="So muss das Handy die App erreichen" />
+            </MudItem>
+            <MudItem xs="12" md="3" Class="d-flex flex-column gap-1">
+                <MudCheckBox @bind-Value="leavesOnly" Label="nur unterste Ebene (Boxen)" Dense="true" />
+                <MudCheckBox @bind-Value="showContent" Label="Inhalt aufdrucken" Dense="true" />
+            </MudItem>
+            @if (addresses.Count > 0)
+            {
+                <MudItem xs="12" Class="d-flex align-center flex-wrap gap-1">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary mr-1">Adressen dieses PCs im Netz:</MudText>
+                    @foreach (var ip in addresses)
+                    {
+                        var url = $"http://{ip}:{port}/";
+                        <MudChip T="string" Size="Size.Small" Variant="@(baseUrl == url ? Variant.Filled : Variant.Outlined)" Color="Color.Primary"
+                                 OnClick="() => baseUrl = url">@url</MudChip>
+                    }
+                </MudItem>
+            }
+            @if (IsLocalhost)
+            {
+                <MudItem xs="12">
+                    <MudAlert Severity="Severity.Warning" Dense="true">
+                        „localhost“ funktioniert nur auf diesem PC. Fürs Handy eine der Netzwerk-Adressen wählen und die App im Netz
+                        erreichbar starten (siehe README, Abschnitt „Vom Handy“).
+                    </MudAlert>
+                </MudItem>
+            }
+            <MudItem xs="12" Class="d-flex align-center gap-2">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintAsync"
+                           Disabled="@(Selected.Count == 0)">
+                    Drucken
+                </MudButton>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@Selected.Count Etiketten</MudText>
+            </MudItem>
+        </MudGrid>
+    </MudPaper>
+</div>
+
+<div class="label-sheet">
+    @foreach (var node in Selected)
+    {
+        var code = codes.GetValueOrDefault(node.Id);
+        var link = BaseUrlNormalized + (code is not null ? $"l/{code}" : $"locations/{node.Id}");
+        <div class="label" @key="node.Id">
+            <img class="label-qr" src="@Qr(link)" alt="QR-Code @link" />
+            <div class="label-text">
+                <div class="label-code">@(code ?? node.Name)</div>
+                <div class="label-desc">@Lager.Description(nodes, node.Id)</div>
+                @if (showContent && content.TryGetValue(node.Id, out var c) && c.Length > 0)
+                {
+                    <div class="label-content">@c</div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [SupplyParameterFromQuery(Name = "root")] public int? Root { get; set; }
+
+    private List<StorageLocation> nodes = [];
+    private List<TreeEntry<StorageLocation>> entries = [];
+    private Dictionary<int, string> codes = [];
+    private Dictionary<int, string> content = [];
+    private readonly Dictionary<string, string> qrCache = [];
+    private List<string> addresses = [];
+    private int? rootId;
+    private bool leavesOnly = true;
+    private bool showContent = true;
+    private string baseUrl = "";
+    private int port;
+
+    private bool IsLocalhost => Uri.TryCreate(BaseUrlNormalized, UriKind.Absolute, out var u) && u.IsLoopback;
+    private string BaseUrlNormalized => baseUrl.Trim().TrimEnd('/') + "/";
+
+    /// <summary>Etiketten in Regal-Reihenfolge; Lagerorte mit Unterorten nur, wenn gewünscht.</summary>
+    private List<StorageLocation> Selected
+    {
+        get
+        {
+            var scope = rootId is int r ? Tree.SelfAndDescendants(nodes, r) : nodes.Select(n => n.Id).ToHashSet();
+            return entries.Select(e => e.Node)
+                .Where(n => scope.Contains(n.Id))
+                .Where(n => !leavesOnly || nodes.All(c => c.ParentId != n.Id))
+                .ToList();
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        nodes = await db.StorageLocations.AsNoTracking().ToListAsync();
+        entries = Lager.Entries(nodes);
+        codes = Lager.Codes(nodes);
+
+        // Inhalt je Lagerort (für die Aufschrift), z.B. "74HC165, BC547, 1N4148".
+        var stock = await db.StockItems.AsNoTracking().Where(s => s.StorageLocationId != null && s.Quantity > 0)
+            .Select(s => new { LocationId = s.StorageLocationId!.Value, s.PartVariant!.Part!.Name, s.PartVariant.Part.Value })
+            .ToListAsync();
+        content = nodes.ToDictionary(n => n.Id, n =>
+        {
+            var ids = Tree.SelfAndDescendants(nodes, n.Id);
+            var titles = stock.Where(s => ids.Contains(s.LocationId)).Select(s => Inventory.Title(s.Name, s.Value))
+                .Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
+            return titles.Count <= 4 ? string.Join(", ", titles) : string.Join(", ", titles.Take(4)) + $" +{titles.Count - 4}";
+        });
+
+        var current = new Uri(Nav.BaseUri);
+        port = current.Port;
+        addresses = LabelService.LocalAddresses();
+        baseUrl = Config["Pinventory:PublicBaseUrl"]
+                  ?? (current.IsLoopback && addresses.Count > 0 ? $"http://{addresses[0]}:{port}/" : Nav.BaseUri);
+
+        rootId = Root is int r0 && nodes.Any(n => n.Id == r0) ? r0 : null;
+        // Ein einzelner Lagerort ohne Unterorte (z.B. eine Box) bekommt sein eigenes Etikett.
+        if (rootId is int r && nodes.All(n => n.ParentId != r)) leavesOnly = true;
+    }
+
+    private void OnRootChanged(int? id) => rootId = id;
+
+    private string Qr(string text)
+    {
+        if (!qrCache.TryGetValue(text, out var uri)) qrCache[text] = uri = LabelService.QrDataUri(text);
+        return uri;
+    }
+
+    private async Task PrintAsync() => await JS.InvokeVoidAsync("print");
+}

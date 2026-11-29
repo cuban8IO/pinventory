@@ -33,10 +33,28 @@ public class Category : ITreeNode
     public List<AttributeDefinition> Attributes { get; set; } = [];
 }
 
-/// <summary>Lagerort, z.B. "Regal A › Sortimentskasten 2 › Fach 14".</summary>
+/// <summary>Art eines Lagerorts – bestimmt die Beschriftung ("Regal 1 · Ebene 2 · Box 3") und die Regalansicht.</summary>
+public enum LocationKind
+{
+    Ort = 0,
+    Regal = 1,
+    Ebene = 2,
+    Box = 3,
+    Fach = 4,
+}
+
+/// <summary>
+/// Lagerort, z.B. "Regal 1 › Ebene 2 › Box 3". Mit Nummern auf allen Ebenen ergibt sich die Lagernummer "1-02-03".
+/// </summary>
 public class StorageLocation : ITreeNode
 {
     public int Id { get; set; }
+
+    public LocationKind Kind { get; set; }
+
+    /// <summary>Nummer innerhalb der übergeordneten Ebene (Regal 1, Ebene 2, Box 3 …).</summary>
+    [Range(0, 999, ErrorMessage = "Nummer zwischen 0 und 999.")]
+    public int? Number { get; set; }
 
     [Required(ErrorMessage = "Name ist erforderlich.")]
     [MaxLength(100)]
@@ -233,4 +251,36 @@ public class StockItem : ITimestamped
 
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
+}
+public enum MovementType
+{
+    Zugang = 0,
+    Entnahme = 1,
+    Umbuchung = 2,
+    Korrektur = 3,
+}
+
+/// <summary>Eine Buchung im Lager: Zugang, Entnahme oder Umbuchung zwischen Lagerorten.</summary>
+public class StockMovement
+{
+    public int Id { get; set; }
+
+    public int PartVariantId { get; set; }
+    public PartVariant? PartVariant { get; set; }
+
+    public int? FromLocationId { get; set; }
+    public StorageLocation? FromLocation { get; set; }
+
+    public int? ToLocationId { get; set; }
+    public StorageLocation? ToLocation { get; set; }
+
+    /// <summary>Immer positiv; die Richtung ergibt sich aus Typ bzw. Von/Nach.</summary>
+    public int Quantity { get; set; }
+
+    public MovementType Type { get; set; }
+
+    [MaxLength(200)]
+    public string? Note { get; set; }
+
+    public DateTime CreatedAt { get; set; }
 }

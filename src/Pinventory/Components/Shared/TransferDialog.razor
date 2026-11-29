@@ -1,0 +1,90 @@
+@* Umbuchen: Menge eines Bestandseintrags an einen anderen Lagerort verschieben. *@
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">Umbuchen</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">@Title</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudText Typo="Typo.body2" Class="mb-3">
+            Von <b>@(FromPath ?? "ohne Lagerort")</b> · vorhanden: <b>@Available</b> Stück
+        </MudText>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="8">
+                <LocationPicker @ref="targetField" Locations="Targets" @bind-Value="targetId" Label="Nach" />
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudNumericField T="int" @bind-Value="quantity" Label="Menge" Min="1" Max="Available" Immediate="true" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="note" Label="Notiz (optional)" Placeholder="z.B. für Projekt Wetterstation" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.SwapHoriz" OnClick="SaveAsync"
+                   Disabled="@(targetId is null || quantity < 1 || quantity > Available)">
+            Umbuchen
+        </MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter] public int StockId { get; set; }
+    [Parameter] public int Available { get; set; }
+    [Parameter] public int? FromLocationId { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public IReadOnlyList<TreeEntry<StorageLocation>> Locations { get; set; } = [];
+
+    private LocationPicker targetField = default!;
+    private int? targetId;
+    private int quantity;
+    private string? note;
+
+    private string? FromPath => Locations.FirstOrDefault(e => e.Node.Id == FromLocationId)?.Path;
+    private IReadOnlyList<TreeEntry<StorageLocation>> Targets => Locations.Where(e => e.Node.Id != FromLocationId).ToList();
+
+    /// <summary>Öffnet den Dialog; true, wenn umgebucht wurde.</summary>
+    public static async Task<bool> ShowAsync(IDialogService dialogs, StockItem stock, string title, IReadOnlyList<TreeEntry<StorageLocation>> locations)
+    {
+        var parameters = new DialogParameters<TransferDialog>
+        {
+            { x => x.StockId, stock.Id },
+            { x => x.Available, stock.Quantity },
+            { x => x.FromLocationId, stock.StorageLocationId },
+            { x => x.Title, title },
+            { x => x.Locations, locations },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, DefaultFocus = DefaultFocus.None };
+        var dialog = await dialogs.ShowAsync<TransferDialog>("Umbuchen", parameters, options);
+        var result = await dialog.Result;
+        return result is { Canceled: false };
+    }
+
+    protected override void OnInitialized() => quantity = Available;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) await targetField.FocusAsync();
+    }
+
+    private async Task SaveAsync()
+    {
+        if (targetId is null || quantity < 1) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var moved = await Inventory.TransferAsync(db, StockId, targetId, quantity, string.IsNullOrWhiteSpace(note) ? null : note.Trim());
+        if (moved == 0)
+        {
+            Snackbar.Add("Nichts umgebucht – ist noch Bestand vorhanden?", Severity.Warning);
+            return;
+        }
+        var target = Locations.FirstOrDefault(e => e.Node.Id == targetId)?.Path;
+        Snackbar.Add($"{moved} Stück nach {target} umgebucht.", Severity.Success);
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

@@ -1,0 +1,148 @@
+@page "/movements"
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+
+<PageTitle>Buchungen · Pinventory</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-1">Buchungen</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">Alle Zugänge, Entnahmen und Umbuchungen – die neuesten zuerst.</MudText>
+
+<MudPaper Outlined="true" Class="pa-3 mb-4">
+    <MudGrid Spacing="2">
+        <MudItem xs="12" md="5">
+            <MudTextField T="string" Value="search" ValueChanged="v => { search = v ?? string.Empty; }" Immediate="true" DebounceInterval="150"
+                          Placeholder="Suchen: Bauteil, Bauform, Lagernummer, Notiz …" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true" />
+        </MudItem>
+        <MudItem xs="12" md="4">
+            <LocationPicker Locations="entries" @bind-Value="locationId" Label="Lagerort (inkl. Unterorte)" Margin="Margin.Dense" />
+        </MudItem>
+        <MudItem xs="12" md="3" Class="d-flex align-center flex-wrap gap-1">
+            @foreach (var type in Enum.GetValues<MovementType>())
+            {
+                var t = type;
+                var on = types.Contains(t);
+                <MudChip T="string" Size="Size.Small" Color="@(on ? TypeColor(t) : Color.Default)" Variant="@(on ? Variant.Filled : Variant.Outlined)"
+                         OnClick="() => Toggle(t)">@t</MudChip>
+            }
+        </MudItem>
+    </MudGrid>
+</MudPaper>
+
+@if (movements is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <MudDataGrid T="Row" Items="Filtered" Dense="true" Hover="true" Outlined="true" Elevation="0" RowsPerPage="50" SortMode="SortMode.Single">
+        <Columns>
+            <PropertyColumn Property="r => r.Time" Title="Zeit" Format="g" InitialDirection="SortDirection.Descending" />
+            <TemplateColumn T="Row" Title="Art" SortBy="r => r.Type">
+                <CellTemplate>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="TypeColor(context.Item.Type)" Class="ma-0">@context.Item.Type</MudChip>
+                </CellTemplate>
+            </TemplateColumn>
+            <TemplateColumn T="Row" Title="Bauteil" SortBy="r => r.Part">
+                <CellTemplate>
+                    <MudLink Href="@($"parts/{context.Item.PartId}")"><b>@context.Item.Part</b></MudLink>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">@context.Item.Variant</MudText>
+                </CellTemplate>
+            </TemplateColumn>
+            <PropertyColumn Property="r => r.From" Title="Von" />
+            <PropertyColumn Property="r => r.To" Title="Nach" />
+            <TemplateColumn T="Row" Title="Menge" SortBy="r => r.Signed" HeaderStyle="text-align: right" CellStyle="text-align: right">
+                <CellTemplate>
+                    <span style="font-variant-numeric: tabular-nums" class="@(context.Item.Type == MovementType.Umbuchung ? "" : context.Item.Signed < 0 ? "mud-error-text" : "mud-success-text")">
+                        @(context.Item.Type == MovementType.Umbuchung ? "" : context.Item.Signed > 0 ? "+" : "")@context.Item.Signed
+                    </span>
+                </CellTemplate>
+            </TemplateColumn>
+            <PropertyColumn Property="r => r.Note" Title="Notiz" />
+        </Columns>
+        <NoRecordsContent><MudText>Keine Buchungen.</MudText></NoRecordsContent>
+        <PagerContent>
+            <MudDataGridPager T="Row" PageSizeOptions="[50, 100, 250]" RowsPerPageString="Zeilen pro Seite:"
+                              InfoFormat="{first_item}–{last_item} von {all_items}" />
+        </PagerContent>
+    </MudDataGrid>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "location")] public int? QueryLocation { get; set; }
+    [SupplyParameterFromQuery(Name = "part")] public int? QueryPart { get; set; }
+
+    /// <summary>Umbuchungen haben Menge 0 im Saldo (± gleich), werden aber mit ihrer Menge gezeigt.</summary>
+    private record Row(DateTime Time, MovementType Type, int PartId, string Part, string Variant, string From, string To,
+        int Signed, string? Note, int? FromId, int? ToId);
+
+    private List<Row>? movements;
+    private List<StorageLocation> nodes = [];
+    private List<TreeEntry<StorageLocation>> entries = [];
+    private string search = "";
+    private int? locationId;
+    private readonly HashSet<MovementType> types = [];
+
+    private IEnumerable<Row> Filtered
+    {
+        get
+        {
+            IEnumerable<Row> q = movements ?? [];
+            if (types.Count > 0) q = q.Where(r => types.Contains(r.Type));
+            if (locationId is int lid)
+            {
+                var ids = Tree.SelfAndDescendants(nodes, lid);
+                q = q.Where(r => (r.FromId is int f && ids.Contains(f)) || (r.ToId is int t && ids.Contains(t)));
+            }
+            var terms = search.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            if (terms.Length > 0)
+                q = q.Where(r => terms.All(t => $"{r.Part} {r.Variant} {r.From} {r.To} {r.Note}".Contains(t, StringComparison.CurrentCultureIgnoreCase)));
+            return q;
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        nodes = await db.StorageLocations.AsNoTracking().ToListAsync();
+        entries = Lager.Entries(nodes);
+        var codes = Lager.Codes(nodes);
+        var paths = entries.ToDictionary(e => e.Node.Id, e => e.Path);
+        string Where(int? id) => id is int i ? codes.GetValueOrDefault(i) ?? paths.GetValueOrDefault(i) ?? "" : "";
+
+        var query = db.StockMovements.AsNoTracking();
+        if (QueryPart is int pid) query = query.Where(m => m.PartVariant!.PartId == pid);
+
+        var raw = await query
+            .OrderByDescending(m => m.CreatedAt).ThenByDescending(m => m.Id)
+            .Take(5000)
+            .Select(m => new
+            {
+                m.CreatedAt, m.Type, m.Quantity, m.Note, m.FromLocationId, m.ToLocationId,
+                m.PartVariant!.PartId, m.PartVariant.Part!.Name, m.PartVariant.Part.Value,
+                Package = m.PartVariant.Package!.Name, m.PartVariant.Manufacturer, m.PartVariant.PartNumber,
+            })
+            .ToListAsync();
+
+        movements = raw.Select(m => new Row(
+            m.CreatedAt.ToLocalTime(), m.Type, m.PartId, Inventory.Title(m.Name, m.Value),
+            Inventory.Describe(new PartVariant { Manufacturer = m.Manufacturer, PartNumber = m.PartNumber }, m.Package),
+            Where(m.FromLocationId), Where(m.ToLocationId),
+            m.Type == MovementType.Umbuchung ? m.Quantity : m.FromLocationId is not null && m.ToLocationId is null ? -m.Quantity : m.Quantity,
+            m.Note, m.FromLocationId, m.ToLocationId)).ToList();
+
+        locationId = QueryLocation;
+    }
+
+    private void Toggle(MovementType t)
+    {
+        if (!types.Remove(t)) types.Add(t);
+    }
+
+    private static Color TypeColor(MovementType t) => t switch
+    {
+        MovementType.Zugang => Color.Success,
+        MovementType.Entnahme => Color.Error,
+        MovementType.Umbuchung => Color.Info,
+        _ => Color.Warning,
+    };
+}

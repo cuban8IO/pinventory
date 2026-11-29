@@ -1,0 +1,178 @@
+@page "/l/{Code}"
+@page "/locations/{Id:int}"
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+@inject IDialogService Dialogs
+@inject NavigationManager Nav
+
+@* Seite eines Lagerorts – Ziel der QR-Etiketten, daher auch fürs Handy gedacht. *@
+
+<PageTitle>@(lagerCode ?? location?.Name ?? "Lagerort") · Pinventory</PageTitle>
+
+@if (notFound)
+{
+    <MudAlert Severity="Severity.Warning" Class="mb-4">Lagerort „@(Code ?? Id?.ToString())“ gibt es nicht (mehr).</MudAlert>
+    <MudButton Href="locations" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ArrowBack">Zu den Lagerorten</MudButton>
+}
+else if (location is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <MudButton Href="@(rack is not null ? $"racks/{rack.Id}" : "locations")" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack"
+               Size="Size.Small" Class="mb-1">
+        @(rack is not null ? $"Regal {rack.Number}" : "Lagerorte")
+    </MudButton>
+
+    <div class="d-flex align-center flex-wrap gap-3 mb-1">
+        @if (lagerCode is not null)
+        {
+            <MudText Typo="Typo.h3" Class="location-code">@lagerCode</MudText>
+        }
+        <div>
+            <MudText Typo="@(lagerCode is null ? Typo.h4 : Typo.h6)">@Lager.Description(nodes, location.Id)</MudText>
+            @if (!string.IsNullOrEmpty(location.Description) || (location.Name != Lager.Label(location)))
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                    @(location.Name != Lager.Label(location) ? location.Name : "") @location.Description
+                </MudText>
+            }
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2 my-3">
+        <MudButton Href="@($"parts/quick?location={location.Id}")" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Bolt">
+            Hier einlagern
+        </MudButton>
+        <MudButton Href="@($"labels?root={location.Id}")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.QrCode2">Etikett</MudButton>
+        <MudButton Href="@($"movements?location={location.Id}")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.History">Buchungen</MudButton>
+    </div>
+
+    @if (children.Count > 0)
+    {
+        <div class="d-flex flex-wrap gap-2 mb-4">
+            @foreach (var child in children)
+            {
+                var count = Tree.SelfAndDescendants(nodes, child.Id).Sum(i => stock.Count(s => s.StorageLocationId == i));
+                <MudChip T="string" Href="@LinkOf(child)" Variant="@(count > 0 ? Variant.Filled : Variant.Outlined)"
+                         Color="@(count > 0 ? Color.Primary : Color.Default)">
+                    @(codes.GetValueOrDefault(child.Id) ?? child.Name) @(count > 0 ? $"· {count}" : "")
+                </MudChip>
+            }
+        </div>
+    }
+
+    <MudText Typo="Typo.h6" Class="mb-2">Inhalt <span class="mud-text-secondary">· @stock.Count @(stock.Count == 1 ? "Eintrag" : "Einträge") · @stock.Sum(s => s.Quantity) Stück</span></MudText>
+    @if (stock.Count == 0)
+    {
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Hier liegt noch nichts.</MudAlert>
+    }
+    else
+    {
+        <MudPaper Outlined="true">
+            <MudList T="StockItem" Dense="true" ReadOnly="true">
+                @foreach (var s in stock)
+                {
+                    var item = s;
+                    var v = item.PartVariant!;
+                    <MudListItem T="StockItem" @key="item.Id">
+                        <div class="d-flex align-center gap-2 flex-wrap">
+                            <div class="flex-grow-1" style="min-width: 12rem">
+                                <MudLink Href="@($"parts/{v.PartId}")" Typo="Typo.body1"><b>@Inventory.Title(v.Part!.Name, v.Part.Value)</b></MudLink>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">
+                                    @Inventory.Describe(v, v.Package?.Name)
+                                    @if (item.StorageLocationId != location.Id && item.StorageLocationId is int sub)
+                                    {
+                                        <span> · in @(codes.GetValueOrDefault(sub) ?? nodes.First(n => n.Id == sub).Name)</span>
+                                    }
+                                </MudText>
+                            </div>
+                            <div class="d-flex align-center">
+                                <MudIconButton Icon="@Icons.Material.Filled.Remove" Disabled="@(item.Quantity == 0)" OnClick="() => ChangeAsync(item, -1)"
+                                               aria-label="Eins entnehmen" />
+                                <MudChip T="string" Class="qty-value" Variant="Variant.Outlined"
+                                         Color="@(v.IsLowStock ? Color.Error : Color.Default)">@item.Quantity</MudChip>
+                                <MudIconButton Icon="@Icons.Material.Filled.Add" OnClick="() => ChangeAsync(item, +1)" aria-label="Eins hinzufügen" />
+                                <MudTooltip Text="Umbuchen">
+                                    <MudIconButton Icon="@Icons.Material.Filled.SwapHoriz" OnClick="() => TransferAsync(item)" Disabled="@(item.Quantity == 0)" />
+                                </MudTooltip>
+                            </div>
+                        </div>
+                    </MudListItem>
+                }
+            </MudList>
+        </MudPaper>
+    }
+}
+
+@code {
+    [Parameter] public string? Code { get; set; }
+    [Parameter] public int? Id { get; set; }
+
+    private bool notFound;
+    private List<StorageLocation> nodes = [];
+    private Dictionary<int, string> codes = [];
+    private List<TreeEntry<StorageLocation>> entries = [];
+    private StorageLocation? location;
+    private StorageLocation? rack;
+    private string? lagerCode;
+    private List<StorageLocation> children = [];
+    private List<StockItem> stock = [];
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        nodes = await db.StorageLocations.AsNoTracking().ToListAsync();
+        codes = Lager.Codes(nodes);
+        entries = Lager.Entries(nodes);
+
+        location = Id is int id ? nodes.FirstOrDefault(n => n.Id == id) : Lager.FindByCode(nodes, Code);
+        notFound = location is null;
+        if (location is null) return;
+
+        lagerCode = codes.GetValueOrDefault(location.Id);
+        rack = Tree.SelfAndAncestors(nodes, location.Id).Select(i => nodes.First(n => n.Id == i))
+            .FirstOrDefault(n => n.Kind == LocationKind.Regal);
+        children = Lager.Ordered(nodes.Where(n => n.ParentId == location.Id)).ToList();
+        await LoadStockAsync(db);
+    }
+
+    private async Task LoadStockAsync(PinventoryDbContext db)
+    {
+        if (location is null) return;
+        var ids = Tree.SelfAndDescendants(nodes, location.Id);
+        // Mit Identitätsauflösung, weil der Bestand über die Ausführung wieder auf sich selbst verweist (Mindestbestand).
+        stock = await db.StockItems.AsNoTrackingWithIdentityResolution()
+            .Where(s => s.StorageLocationId != null && ids.Contains(s.StorageLocationId.Value))
+            .Include(s => s.PartVariant!).ThenInclude(v => v.Part)
+            .Include(s => s.PartVariant!).ThenInclude(v => v.Package)
+            .Include(s => s.PartVariant!).ThenInclude(v => v.Stock)
+            .AsSplitQuery()
+            .ToListAsync();
+        stock = stock.OrderBy(s => s.PartVariant!.Part!.Name, StringComparer.CurrentCultureIgnoreCase)
+            .ThenBy(s => s.PartVariant!.Part!.Value).ToList();
+    }
+
+    private string LinkOf(StorageLocation n) => codes.TryGetValue(n.Id, out var c) ? $"l/{c}" : $"locations/{n.Id}";
+
+    private async Task ChangeAsync(StockItem item, int delta)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var (saved, _) = await Inventory.AddStockAsync(db, item.PartVariantId, item.StorageLocationId, delta);
+        item.Quantity = saved.Quantity;
+        // Gesamtmenge der Ausführung für die Mindestbestand-Markierung aktualisieren.
+        var sibling = item.PartVariant!.Stock.FirstOrDefault(s => s.Id == item.Id);
+        if (sibling is not null) sibling.Quantity = saved.Quantity;
+    }
+
+    private async Task TransferAsync(StockItem item)
+    {
+        var v = item.PartVariant!;
+        var title = $"{Inventory.Title(v.Part!.Name, v.Part.Value)} · {Inventory.Describe(v, v.Package?.Name)}";
+        if (await TransferDialog.ShowAsync(Dialogs, item, title, entries))
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            await LoadStockAsync(db);
+        }
+    }
+}

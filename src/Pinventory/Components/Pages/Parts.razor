@@ -223,7 +223,7 @@ else
             .ToDictionary(g => g.Key, g => g.ToDictionary(v => v.AttributeDefinitionId, v => v.Value));
 
         categoryTree = Tree.Flatten(categories);
-        locationTree = Tree.Flatten(locations);
+        locationTree = Lager.Entries(locations);
         categoryPaths = categoryTree.ToDictionary(e => e.Node.Id, e => e.Path);
         locationPaths = locationTree.ToDictionary(e => e.Node.Id, e => e.Path);
     }

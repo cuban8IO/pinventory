@@ -65,8 +65,12 @@ public static class Inventory
     public static Task<List<Part>> LoadPartsWithVariantsAsync(PinventoryDbContext db) =>
         db.Parts.AsNoTracking().Include(p => p.Variants).ToListAsync();
 
-    /// <summary>Bucht Menge auf eine Ausführung an einem Lagerort (legt den Bestandseintrag bei Bedarf an).</summary>
-    public static async Task<(StockItem Stock, bool Created)> AddStockAsync(PinventoryDbContext db, int variantId, int? locationId, int amount)
+    /// <summary>
+    /// Bucht Menge auf eine Ausführung an einem Lagerort (legt den Bestandseintrag bei Bedarf an) und protokolliert die Buchung.
+    /// Positive Mengen sind Zugänge, negative Entnahmen; der Bestand wird nie negativ.
+    /// </summary>
+    public static async Task<(StockItem Stock, bool Created)> AddStockAsync(PinventoryDbContext db, int variantId, int? locationId, int amount,
+        MovementType? type = null, string? note = null)
     {
         var stock = await db.StockItems.FirstOrDefaultAsync(s => s.PartVariantId == variantId && s.StorageLocationId == locationId);
         var created = stock is null;
@@ -75,12 +79,60 @@ public static class Inventory
             stock = new StockItem { PartVariantId = variantId, StorageLocationId = locationId };
             db.StockItems.Add(stock);
         }
+        var before = stock.Quantity;
         stock.Quantity = Math.Max(0, stock.Quantity + amount);
+        var delta = stock.Quantity - before;
+        if (delta != 0)
+        {
+            db.StockMovements.Add(new StockMovement
+            {
+                PartVariantId = variantId,
+                FromLocationId = delta < 0 ? locationId : null,
+                ToLocationId = delta > 0 ? locationId : null,
+                Quantity = Math.Abs(delta),
+                Type = type ?? (delta > 0 ? MovementType.Zugang : MovementType.Entnahme),
+                Note = note,
+            });
+        }
         await TouchPartOfVariantAsync(db, variantId);
         await db.SaveChangesAsync();
         return (stock, created);
     }
 
+    /// <summary>
+    /// Bucht Menge von einem Bestandseintrag an einen anderen Lagerort um. Ein leerer Quell-Eintrag wird entfernt.
+    /// Liefert die tatsächlich umgebuchte Menge.
+    /// </summary>
+    public static async Task<int> TransferAsync(PinventoryDbContext db, int stockId, int? toLocationId, int amount, string? note = null)
+    {
+        var source = await db.StockItems.FirstOrDefaultAsync(s => s.Id == stockId);
+        if (source is null || amount <= 0 || source.StorageLocationId == toLocationId) return 0;
+        var moved = Math.Min(amount, source.Quantity);
+        if (moved == 0) return 0;
+
+        var target = await db.StockItems.FirstOrDefaultAsync(s => s.PartVariantId == source.PartVariantId && s.StorageLocationId == toLocationId);
+        if (target is null)
+        {
+            target = new StockItem { PartVariantId = source.PartVariantId, StorageLocationId = toLocationId };
+            db.StockItems.Add(target);
+        }
+        target.Quantity += moved;
+        source.Quantity -= moved;
+        if (source.Quantity == 0) db.StockItems.Remove(source);
+
+        db.StockMovements.Add(new StockMovement
+        {
+            PartVariantId = source.PartVariantId,
+            FromLocationId = source.StorageLocationId,
+            ToLocationId = toLocationId,
+            Quantity = moved,
+            Type = MovementType.Umbuchung,
+            Note = note,
+        });
+        await TouchPartOfVariantAsync(db, source.PartVariantId);
+        await db.SaveChangesAsync();
+        return moved;
+    }
     /// <summary>Setzt "zuletzt geändert" am Bauteil – z.B. nach Bestandsänderungen.</summary>
     public static Task TouchPartOfVariantAsync(PinventoryDbContext db, int variantId) =>
         db.Parts.Where(p => p.Variants.Any(v => v.Id == variantId))
