@@ -367,3 +367,8 @@ kbd {
     vertical-align: -1px;
     margin-right: .25rem;
 }
+
+/* ---- BOM-Import ---- */
+.bom-excluded td {
+    opacity: .45;
+}

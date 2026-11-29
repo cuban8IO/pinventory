@@ -11,6 +11,7 @@ Kleine Lagerverwaltung für Elektronik-Bauteile – Blazor Web-App (.NET 10) mit
 - **Bauteile mit mehreren Bauformen**: ein Bauteil (z.B. *74HC165*) hat Ausführungen je Bauform (DIP-16, SOIC-16 …) mit Hersteller, Teilenummer, Mouser-Nr., Datenblatt und Mindestbestand – und Bestand an beliebig vielen Lagerorten (siehe unten)
 - **Dubletten-Warnung** schon beim Tippen: gleiches Bauteil in gleicher Bauform wird nicht doppelt angelegt, sondern nachgefüllt
 - **Projekte** mit Stückliste, Abgleich gegen das Lager, Fehlteilliste (CSV), Kommissionieren ins Projektlager und Verbrauchsbuchung (siehe unten)
+- **BOM-Import** aus KiCad und JLCPCB mit Lagerabgleich, Mouser-Kandidaten für Fehlteile und Bestellvorschlag (siehe unten)
 - **Kategorien** beliebig verschachtelt
 - **Regale mit Ebenen und Boxen** und Lagernummern wie `1-02-03` – mit **Regalansicht**, **QR-Etiketten** fürs Handy, **Umbuchen** und **Buchungsprotokoll** (siehe unten)
 - **Schnellsuche** über alle Felder – mehrere Wörter werden kombiniert (`10k 0805`)
@@ -78,6 +79,23 @@ Unter **Projekte** beschreibt ein Projekt z.B. eine Platine mit ihrer **Stückli
 - **Verbrauch buchen** bucht den Bedarf nach dem Aufbau als Entnahme aus (zuerst aus dem Projektlager).
 - **Fehlteile (CSV)** exportiert die fehlenden Mengen mit Mouser-Nummer, Teilenummer und Menge (Mindestmenge
   berücksichtigt) – direkt für den BOM-Import im Mouser-Warenkorb.
+
+## BOM-Import (KiCad, JLCPCB)
+
+Im Projekt **BOM importieren** – oder unter *Projekte* → **Neues Projekt aus BOM**:
+
+1. **CSV laden** – KiCad (Symbolfelder-Tabelle bzw. BOM-Export: *Reference, Value, Footprint, Qty, DNP*, eigene Felder
+   wie *MPN*, *Manufacturer*, *Mouser*, *LCSC*) oder JLCPCB (*Comment, Designator, Footprint, LCSC Part #*).
+   Format und Spalten werden erkannt und lassen sich bei Bedarf umstellen; Trennzeichen `,` `;` oder Tab.
+2. **Abgleich mit dem Lager** je Zeile: über Teilenummer bzw. Mouser-Nr., sonst über Wert und Bauform. Werte werden
+   normalisiert (`4k7` = `4,7kΩ`, `100n` = `0,1µF`), die Bauform kommt aus dem Footprint
+   (`Resistor_SMD:R_0805_2012Metric` → *0805*, `Package_SO:SOIC-8_3.9x4.9mm…` → *SOIC-8*). DNP-Zeilen sind abgewählt.
+3. **Fehlende bei Mouser suchen** – für jede Zeile mit Fehlmenge bis zu drei Kandidaten, bewertet nach Teilenummer,
+   Bauform, Wert, Lieferbarkeit und Lebenszyklus, dann Preis. Bestellmenge mit Mindestmenge und Vielfachem.
+   (Gedrosselt auf 30 Abfragen pro Minute – größere Stücklisten dauern etwas.)
+4. **Bestellvorschlag (CSV)** mit Mouser-Nr., Menge und Stückpreis – für den BOM-Import im Mouser-Warenkorb.
+5. **Ins Projekt übernehmen** – Lagertreffer verweisen auf das Bauteil, alle anderen werden freie Positionen mit dem
+   gewählten Mouser-Vorschlag.
 
 ## Kategorie-Eigenschaften
 
