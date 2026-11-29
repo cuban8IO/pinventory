@@ -51,7 +51,7 @@
                            Disabled="@(Selected.Count == 0)">
                     @L("Drucken")
                 </MudButton>
-                <MudText Typo="Typo.body2" Class="mud-text-secondary">@Selected.Count Etiketten</MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@Plural(Selected.Count, "{0} Etikett", "{0} Etiketten")</MudText>
             </MudItem>
         </MudGrid>
     </MudPaper>

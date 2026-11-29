@@ -115,7 +115,7 @@ else
                         {
                             <MudAlert Severity="Severity.Warning" Dense="true" Variant="Variant.Outlined">
                                 <b>@match.Part!.Name @match.Part.Value</b> @L("gibt es in dieser Bauform schon")
-                                (@Inventory.Describe(match.Variant!, PackageName(match.Variant!.PackageId)), @StockOf(match.Variant!) Stück).
+                                (@Inventory.Describe(match.Variant!, PackageName(match.Variant!.PackageId)), @L("{0} Stück", StockOf(match.Variant!))).
                                 <kbd>Enter</kbd> @L("legt nichts doppelt an, sondern erhöht den Bestand.")
                             </MudAlert>
                         }

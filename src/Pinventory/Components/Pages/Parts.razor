@@ -59,7 +59,7 @@ else
 {
     <div class="d-flex align-center gap-2 mb-2">
         <MudText Typo="Typo.body2" Class="mud-text-secondary">
-            @filtered.Count von @parts.Count Bauteilen · @filtered.Sum(Total).ToString("N0") Stück
+            @L("{0} von {1} Bauteilen · {2:N0} Stück", filtered.Count, parts.Count, filtered.Sum(Total))
         </MudText>
         @if (IsFiltered)
         {

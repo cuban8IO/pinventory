@@ -81,7 +81,7 @@
                             <MudListItem T="Part" Href="@($"parts/{p.Id}")">
                                 <div class="d-flex justify-space-between align-center">
                                     <span>@p.Name <MudText Typo="Typo.caption" Inline="true" Class="mud-text-secondary">@p.Value @PackageNames(p)</MudText></span>
-                                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@p.Variants.Sum(v => v.TotalQuantity) Stk.</MudText>
+                                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@L("{0} Stk.", p.Variants.Sum(v => v.TotalQuantity))</MudText>
                                 </div>
                             </MudListItem>
                         }

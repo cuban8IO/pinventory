@@ -39,7 +39,7 @@
                         @L("Regal {0} anlegen", rackNumber)
                     </MudButton>
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                        @rackLevels Ebenen × @rackBoxes Boxen → @rackNumber-01-01 … @rackNumber-@rackLevels.ToString("00")-@Math.Max(rackBoxes, 1).ToString("00")
+                        @L("{0} Ebenen × {1} Boxen", rackLevels, rackBoxes) → @rackNumber-01-01 … @rackNumber-@rackLevels.ToString("00")-@Math.Max(rackBoxes, 1).ToString("00")
                     </MudText>
                 </MudItem>
             </MudGrid>

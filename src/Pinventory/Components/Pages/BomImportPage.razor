@@ -69,12 +69,12 @@
     @* ---- 2. Abgleich ---- *@
     <div class="d-flex flex-wrap align-center gap-2 mb-2">
         <MudText Typo="Typo.h6" Class="mr-2">@L("Abgleich")</MudText>
-        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">@Active.Count(l => Missing(l) == 0) im Lager</MudChip>
-        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">@Active.Count(l => Missing(l) > 0 && l.Stock > 0) teilweise</MudChip>
-        <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">@Active.Count(l => l.Stock == 0) fehlen</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">@L("{0} im Lager", Active.Count(l => Missing(l) == 0))</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">@L("{0} teilweise", Active.Count(l => Missing(l) > 0 && l.Stock > 0))</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">@L("{0} fehlen", Active.Count(l => l.Stock == 0))</MudChip>
         @if (OrderTotal is decimal total)
         {
-            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Bestellung ca. @BomImport.Money(total, OrderCurrency)</MudChip>
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L("Bestellung ca. {0}", BomImport.Money(total, OrderCurrency))</MudChip>
         }
         <MudSpacer />
         @if (Mouser.IsConfigured)

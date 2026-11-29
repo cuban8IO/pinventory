@@ -32,7 +32,7 @@ else
                 <MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" Color="Color.Primary" />
                 <MudText Typo="Typo.subtitle1"><b>@L("Bestand")</b></MudText>
                 <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">
-                    @model.Variants.Sum(v => v.TotalQuantity) Stück
+                    @L("{0} Stück", model.Variants.Sum(v => v.TotalQuantity))
                 </MudChip>
                 <MudSpacer />
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add"
