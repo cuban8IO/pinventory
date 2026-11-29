@@ -50,6 +50,7 @@ else
             </MudItem>
             <MudItem xs="12" Class="d-flex flex-wrap gap-2">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Speichern</MudButton>
+                <MudButton Href="@($"projects/{project.Id}/bom")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile">BOM importieren</MudButton>
                 <MudSpacer />
                 <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">Projekt löschen</MudButton>
             </MudItem>
@@ -88,7 +89,7 @@ else
     @if (statuses.Count == 0)
     {
         <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-            Noch keine Positionen. Über „Position“ ein Bauteil aus dem Lager oder eine freie Position hinzufügen.
+            Noch keine Positionen. Über „Position“ ein Bauteil aus dem Lager oder eine freie Position hinzufügen – oder eine BOM aus KiCad bzw. JLCPCB importieren.
         </MudAlert>
     }
     else

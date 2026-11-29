@@ -1,0 +1,411 @@
+@page "/projects/{ProjectId:int}/bom"
+@page "/bom"
+@implements IDisposable
+@using System.Text
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+@inject MouserClient Mouser
+@inject ISnackbar Snackbar
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<PageTitle>BOM importieren · Pinventory</PageTitle>
+
+<MudButton Href="@(project is null ? "projects" : $"projects/{project.Id}")" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack"
+           Size="Size.Small" Class="mb-1">
+    @(project?.Name ?? "Projekte")
+</MudButton>
+<MudText Typo="Typo.h4" Class="mb-1">BOM importieren</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+    Stückliste aus <b>KiCad</b> (Symbolfelder-Tabelle bzw. BOM-Export als CSV) oder <b>JLCPCB</b> (BOM-CSV) laden,
+    mit dem Lager abgleichen, Fehlteile bei Mouser suchen und als Bestellvorschlag exportieren.
+</MudText>
+
+@* ---- 1. Datei ---- *@
+<MudPaper Outlined="true" Class="pa-4 mb-4">
+    <div class="d-flex flex-wrap align-center gap-3">
+        <MudFileUpload T="IBrowserFile" Accept=".csv,.txt,.tsv" FilesChanged="LoadFileAsync">
+            <CustomContent>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="@context.OpenFilePickerAsync">
+                    CSV-Datei wählen
+                </MudButton>
+            </CustomContent>
+            <SelectedTemplate></SelectedTemplate>
+        </MudFileUpload>
+        @if (table is not null)
+        {
+            <MudChip T="string" Color="Color.Primary" Variant="Variant.Outlined">@table.Format</MudChip>
+            <MudText Typo="Typo.body2">@fileName · @table.Rows.Count Zeilen</MudText>
+        }
+        <MudSpacer />
+        @if (project is null)
+        {
+            <MudTextField @bind-Value="newProjectName" Label="Neues Projekt" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 16rem" />
+        }
+        <MudNumericField T="int" Value="buildQuantity" ValueChanged="OnBuildQuantityChanged" Label="Anzahl Platinen" Min="1"
+                         Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 9rem" />
+    </div>
+
+    @if (table is not null)
+    {
+        <MudText Typo="Typo.subtitle2" Class="mt-4 mb-1">Spalten</MudText>
+        <div class="d-flex flex-wrap gap-2">
+            @for (var i = 0; i < table.Headers.Count; i++)
+            {
+                var index = i;
+                <MudSelect T="BomColumn" Value="table.Mapping[index]" ValueChanged="v => OnMappingChanged(index, v)" Label="@table.Headers[index]"
+                           Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="width: 11rem">
+                    @foreach (var c in Enum.GetValues<BomColumn>())
+                    {
+                        <MudSelectItem T="BomColumn" Value="c">@ColumnName(c)</MudSelectItem>
+                    }
+                </MudSelect>
+            }
+        </div>
+    }
+</MudPaper>
+
+@if (lines.Count > 0)
+{
+    @* ---- 2. Abgleich ---- *@
+    <div class="d-flex flex-wrap align-center gap-2 mb-2">
+        <MudText Typo="Typo.h6" Class="mr-2">Abgleich</MudText>
+        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">@Active.Count(l => Missing(l) == 0) im Lager</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">@Active.Count(l => Missing(l) > 0 && l.Stock > 0) teilweise</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">@Active.Count(l => l.Stock == 0) fehlen</MudChip>
+        @if (OrderTotal is decimal total)
+        {
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Bestellung ca. @BomImport.Money(total, OrderCurrency)</MudChip>
+        }
+        <MudSpacer />
+        @if (Mouser.IsConfigured)
+        {
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.TravelExplore" OnClick="SearchMouserAsync"
+                       Disabled="@(searching || Active.All(l => Missing(l) == 0))">
+                @(searching ? $"Suche … {searchDone}/{searchTotal}" : "Fehlende bei Mouser suchen")
+            </MudButton>
+            @if (searching)
+            {
+                <MudButton Variant="Variant.Text" OnClick="() => searchCts?.Cancel()">Abbrechen</MudButton>
+            }
+        }
+        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportOrderAsync"
+                   Disabled="@(Active.All(l => Missing(l) == 0))">Bestellvorschlag (CSV)</MudButton>
+    </div>
+    @if (searching)
+    {
+        <MudProgressLinear Color="Color.Primary" Value="@(searchTotal == 0 ? 0 : searchDone * 100.0 / searchTotal)" Class="mb-2" />
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mb-2">Mouser erlaubt 30 Abfragen pro Minute – größere Stücklisten dauern etwas.</MudText>
+    }
+
+    <MudSimpleTable Dense="true" Hover="true" Outlined="true" Elevation="0" Class="bom-table mb-4">
+        <thead>
+            <tr>
+                <th style="width: 1%"></th>
+                <th>Referenzen</th>
+                <th>Wert / Bezeichnung</th>
+                <th>Bauform</th>
+                <th style="text-align: right">Bedarf</th>
+                <th>Lager</th>
+                <th style="min-width: 18rem">Mouser-Vorschlag</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var l in lines)
+            {
+                var line = l;
+                var missing = Missing(line);
+                <tr @key="line.Index" class="@(line.Include ? "" : "bom-excluded")">
+                    <td><MudCheckBox T="bool" Value="line.Include" ValueChanged="v => line.Include = v" Dense="true" Size="Size.Small" /></td>
+                    <td style="max-width: 10rem"><MudText Typo="Typo.caption" Class="d-block text-truncate">@line.References</MudText></td>
+                    <td>
+                        <b>@line.Title</b>
+                        @if (line.PartNumber is not null || line.LcscNumber is not null)
+                        {
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">
+                                @line.Manufacturer @line.PartNumber @(line.LcscNumber is null ? "" : $"· LCSC {line.LcscNumber}")
+                            </MudText>
+                        }
+                        @if (line.DoNotPopulate)
+                        {
+                            <MudChip T="string" Size="Size.Small" Class="ma-0">nicht bestücken</MudChip>
+                        }
+                    </td>
+                    <td>
+                        @if (line.Package is not null)
+                        {
+                            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Class="ma-0">@line.Package.Name</MudChip>
+                        }
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block text-truncate" Style="max-width: 12rem" title="@line.Footprint">@line.Footprint</MudText>
+                    </td>
+                    <td style="text-align: right"><b>@Needed(line)</b></td>
+                    <td>
+                        @if (line.PartId is not null)
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="@(missing == 0 ? Color.Success : line.Stock > 0 ? Color.Warning : Color.Error)" Class="ma-0">
+                                @(missing == 0 ? $"{line.Stock} da" : $"{line.Stock} da · fehlen {missing}")
+                            </MudChip>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">@line.MatchInfo</MudText>
+                        }
+                        else
+                        {
+                            <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined" Class="ma-0">nicht im Lager</MudChip>
+                            @if (line.MatchInfo is not null)
+                            {
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">@line.MatchInfo</MudText>
+                            }
+                        }
+                    </td>
+                    <td>
+                        @if (line.Candidates.Count > 0)
+                        {
+                            <MudSelect T="int" Value="line.SelectedCandidate" ValueChanged="v => line.SelectedCandidate = v" Dense="true"
+                                       Variant="Variant.Outlined" Margin="Margin.Dense" ToStringFunc="i => CandidateText(line, i)">
+                                <MudSelectItem T="int" Value="-1">keiner</MudSelectItem>
+                                @for (var i = 0; i < line.Candidates.Count; i++)
+                                {
+                                    var index = i;
+                                    <MudSelectItem T="int" Value="index">@CandidateText(line, index)</MudSelectItem>
+                                }
+                            </MudSelect>
+                            @if (line.Candidate is { } c)
+                            {
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block text-truncate" Style="max-width: 24rem" title="@c.Part.Description">
+                                    @c.Part.Description
+                                </MudText>
+                            }
+                        }
+                        else if (line.SearchInfo is not null)
+                        {
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@line.SearchInfo</MudText>
+                        }
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </MudSimpleTable>
+
+    @* ---- 3. Übernehmen ---- *@
+    <MudPaper Outlined="true" Class="pa-4 d-flex flex-wrap align-center gap-3">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PlaylistAddCheck" OnClick="ApplyAsync"
+                   Disabled="@(Active.Count == 0 || saving)">
+            @(project is null ? "Projekt anlegen" : "Ins Projekt übernehmen")
+        </MudButton>
+        @if (project is not null && existingItems > 0)
+        {
+            <MudCheckBox T="bool" @bind-Value="replaceItems" Label="@($"vorhandene {existingItems} Positionen ersetzen")" />
+        }
+        <MudText Typo="Typo.caption" Class="mud-text-secondary">
+            Positionen mit Lagertreffer verweisen auf das Bauteil; die übrigen werden als freie Positionen angelegt – mit dem gewählten Mouser-Vorschlag.
+        </MudText>
+    </MudPaper>
+}
+
+@code {
+    [Parameter] public int? ProjectId { get; set; }
+
+    private Project? project;
+    private int existingItems;
+    private string? newProjectName;
+    private int buildQuantity = 1;
+    private bool replaceItems;
+    private bool saving;
+
+    private string? fileName;
+    private BomTable? table;
+    private List<BomLine> lines = [];
+    private List<Part> parts = [];
+    private List<Package> packages = [];
+    private Dictionary<int, string> packageNames = [];
+
+    private bool searching;
+    private int searchDone, searchTotal;
+    private CancellationTokenSource? searchCts;
+
+    private List<BomLine> Active => lines.Where(l => l.Include).ToList();
+    private int Needed(BomLine line) => line.Quantity * buildQuantity;
+    private int Missing(BomLine line) => Math.Max(0, Needed(line) - line.Stock);
+
+    private decimal? OrderTotal => Active.Where(l => Missing(l) > 0 && l.Candidate?.Total is not null).Select(l => l.Candidate!.Total!.Value)
+        .DefaultIfEmpty().Sum() is var sum && sum > 0 ? sum : null;
+    private string? OrderCurrency => Active.Select(l => l.Candidate?.Currency).FirstOrDefault(c => c is not null);
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (ProjectId is int id)
+        {
+            project = await db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+            existingItems = await db.ProjectItems.CountAsync(i => i.ProjectId == id);
+            buildQuantity = project?.BuildQuantity ?? 1;
+        }
+        parts = await db.Parts.AsNoTracking().Include(p => p.Variants).ThenInclude(v => v.Stock).AsSplitQuery().ToListAsync();
+        packages = await db.Packages.AsNoTracking().ToListAsync();
+        packageNames = packages.ToDictionary(p => p.Id, p => p.Name);
+    }
+
+    private static string ColumnName(BomColumn c) => c switch
+    {
+        BomColumn.Ignorieren => "– ignorieren –",
+        BomColumn.MouserNr => "Mouser-Nr.",
+        BomColumn.LcscNr => "LCSC-Nr.",
+        BomColumn.NichtBestuecken => "nicht bestücken",
+        _ => c.ToString(),
+    };
+
+    private async Task LoadFileAsync(IBrowserFile? file)
+    {
+        if (file is null) return;
+        await using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        var bytes = buffer.ToArray();
+        // KiCad und JLCPCB schreiben UTF-8; ältere Excel-Exporte Windows-1252.
+        string content;
+        try
+        {
+            content = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            content = Encoding.Latin1.GetString(bytes);
+        }
+
+        table = BomImport.Parse(content);
+        fileName = file.Name;
+        newProjectName ??= Path.GetFileNameWithoutExtension(file.Name);
+        if (table.Rows.Count == 0)
+        {
+            Snackbar.Add("In der Datei wurden keine Zeilen gefunden.", Severity.Warning);
+            lines = [];
+            return;
+        }
+        if (!table.Mapping.Contains(BomColumn.Wert) && !table.Mapping.Contains(BomColumn.Teilenummer))
+            Snackbar.Add("Spalten für Wert bzw. Teilenummer nicht erkannt – bitte unten zuordnen.", Severity.Info);
+        Rebuild();
+    }
+
+    private void OnMappingChanged(int index, BomColumn column)
+    {
+        if (table is null) return;
+        // Jede Bedeutung nur einmal: eine andere Spalte mit derselben Bedeutung wird zurückgesetzt.
+        for (var i = 0; i < table.Mapping.Count; i++)
+            if (i != index && column != BomColumn.Ignorieren && table.Mapping[i] == column) table.Mapping[i] = BomColumn.Ignorieren;
+        table.Mapping[index] = column;
+        Rebuild();
+    }
+
+    private void OnBuildQuantityChanged(int value) => buildQuantity = Math.Max(1, value);
+
+    private void Rebuild()
+    {
+        if (table is null) return;
+        lines = BomImport.BuildLines(table, packages);
+        BomImport.MatchInventory(lines, parts, packageNames);
+    }
+
+    private string CandidateText(BomLine line, int index)
+    {
+        if (index < 0 || index >= line.Candidates.Count) return "keiner";
+        var c = line.Candidates[index];
+        var price = c.UnitPrice is decimal p ? $" · {c.OrderQuantity} × {BomImport.Money(p, c.Currency)}" : "";
+        var stock = c.Part.InStock is int s ? $" · {s:N0} lagernd" : "";
+        return $"{c.Part.ManufacturerPartNumber} ({c.Part.Manufacturer}{(c.Package is null ? "" : $", {c.Package.Name}")}){stock}{price}";
+    }
+
+    private async Task SearchMouserAsync()
+    {
+        var todo = Active.Where(l => Missing(l) > 0 && BomImport.MouserQuery(l) is not null).ToList();
+        if (todo.Count == 0) return;
+        searchCts = new CancellationTokenSource();
+        searching = true;
+        searchDone = 0;
+        searchTotal = todo.Count;
+        try
+        {
+            foreach (var line in todo)
+            {
+                var query = BomImport.MouserQuery(line)!;
+                var result = await Mouser.SearchAsync(query, 25, searchCts.Token);
+                line.Candidates = result.Error is null ? BomImport.RankCandidates(line, result.Parts, packages, Missing(line)) : [];
+                line.SelectedCandidate = line.Candidates.Count > 0 ? 0 : -1;
+                line.SearchInfo = result.Error ?? (line.Candidates.Count == 0 ? $"keine Treffer für „{query}“" : null);
+                searchDone++;
+                StateHasChanged();
+            }
+            Snackbar.Add($"{todo.Count} Positionen bei Mouser gesucht.", Severity.Success);
+        }
+        catch (OperationCanceledException)
+        {
+            Snackbar.Add("Suche abgebrochen.", Severity.Info);
+        }
+        finally
+        {
+            searching = false;
+        }
+    }
+
+    private async Task ExportOrderAsync()
+    {
+        var csv = BomImport.OrderCsv(Active.Where(l => Missing(l) > 0).Select(l => (l, Missing(l))));
+        var name = $"Bestellung {Path.GetFileNameWithoutExtension(fileName ?? project?.Name ?? "BOM")}.csv";
+        await JS.InvokeVoidAsync("pinventory.download", name, csv, "text/csv;charset=utf-8");
+    }
+
+    private static string? Cut(string? s, int max) => s is null ? null : s.Length <= max ? s : s[..max];
+
+    private async Task ApplyAsync()
+    {
+        if (saving) return;
+        saving = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var target = project;
+            if (target is null)
+            {
+                var name = string.IsNullOrWhiteSpace(newProjectName) ? Path.GetFileNameWithoutExtension(fileName ?? "BOM") : newProjectName.Trim();
+                target = new Project { Name = name, BuildQuantity = buildQuantity, Status = ProjectStatus.Planung };
+                db.Projects.Add(target);
+                await db.SaveChangesAsync();
+            }
+            else
+            {
+                if (replaceItems) await db.ProjectItems.Where(i => i.ProjectId == target.Id).ExecuteDeleteAsync();
+                await db.Projects.Where(p => p.Id == target.Id).ExecuteUpdateAsync(s => s
+                    .SetProperty(p => p.BuildQuantity, buildQuantity)
+                    .SetProperty(p => p.UpdatedAt, DateTime.UtcNow));
+            }
+
+            var sort = await db.ProjectItems.Where(i => i.ProjectId == target.Id).MaxAsync(i => (int?)i.SortOrder) ?? 0;
+            foreach (var line in Active)
+            {
+                var c = line.Candidate?.Part;
+                db.ProjectItems.Add(new ProjectItem
+                {
+                    ProjectId = target.Id,
+                    PartId = line.PartId,
+                    PartVariantId = line.VariantId,
+                    Quantity = line.Quantity,
+                    References = Cut(line.References, 2000),
+                    Name = Cut(line.Name ?? line.Value ?? c?.ManufacturerPartNumber, 200),
+                    Value = line.Name is not null ? Cut(line.Value, 50) : null,
+                    Footprint = Cut(line.Package?.Name ?? line.Footprint, 100),
+                    Manufacturer = Cut(c?.Manufacturer ?? line.Manufacturer, 100),
+                    PartNumber = Cut(c?.ManufacturerPartNumber ?? line.PartNumber, 100),
+                    MouserPartNumber = Cut(c?.MouserPartNumber ?? line.MouserNumber, 100),
+                    LcscPartNumber = Cut(line.LcscNumber, 50),
+                    SortOrder = ++sort,
+                });
+            }
+            await db.SaveChangesAsync();
+            Snackbar.Add($"{Active.Count} Positionen übernommen.", Severity.Success);
+            Nav.NavigateTo($"projects/{target.Id}");
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    public void Dispose() => searchCts?.Cancel();
+}

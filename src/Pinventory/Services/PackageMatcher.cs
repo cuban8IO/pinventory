@@ -45,17 +45,28 @@ public static partial class PackageMatcher
             .Append(part.Description)
             .Append(ImageName(part.ImageUrl));
 
-        // Längere Namen zuerst, damit "SOT-23-6" vor "SOT-23" gewinnt.
-        var byLength = packages.OrderByDescending(p => p.Name.Length).ToList();
-
         foreach (var source in sources)
+            if (FindInText(packages, source) is { } package) return package;
+        return null;
+    }
+
+    /// <summary>
+    /// Sucht eine Bauform in freiem Text, z.B. einem KiCad-Footprint ("Resistor_SMD:R_0805_2012Metric" → 0805,
+    /// "Package_SO:SOIC-8_3.9x4.9mm_P1.27mm" → SOIC-8) oder einer JLCPCB-Angabe ("SOT-23-3" → SOT-23).
+    /// </summary>
+    public static Package? FindInText(IReadOnlyCollection<Package> packages, string? source)
+    {
+        if (string.IsNullOrWhiteSpace(source)) return null;
+        // Bibliotheksnamen ("Resistor_SMD:") abschneiden, Unterstriche als Trenner lesen.
+        var colon = source.IndexOf(':');
+        if (colon > 0 && !source[..colon].Contains(' ')) source = source[(colon + 1)..];
+        var text = Normalize(source.Replace('_', ' '));
+
+        // Längere Namen zuerst, damit "SOT-23-6" vor "SOT-23" gewinnt.
+        foreach (var package in packages.OrderByDescending(p => p.Name.Length))
         {
-            var text = Normalize(source);
-            foreach (var package in byLength)
-            {
-                var pattern = $@"(?<![A-Z0-9]){Regex.Escape(package.Name.ToUpperInvariant())}(?![A-Z0-9])";
-                if (Regex.IsMatch(text, pattern)) return package;
-            }
+            var pattern = $@"(?<![A-Z0-9]){Regex.Escape(package.Name.ToUpperInvariant())}(?![A-Z0-9])";
+            if (Regex.IsMatch(text, pattern)) return package;
         }
         return null;
     }

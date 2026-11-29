@@ -17,6 +17,7 @@
         <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">
             Anlegen
         </MudButton>
+        <MudButton Href="bom" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile">Neues Projekt aus BOM</MudButton>
         <MudSpacer />
         <MudSwitch T="bool" @bind-Value="showArchived" Label="Archivierte zeigen" Color="Color.Primary" />
     </form>
@@ -28,7 +29,7 @@
 }
 else if (rows.Count == 0)
 {
-    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Noch keine Projekte. Leg oben eins an.</MudAlert>
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Noch keine Projekte. Leg oben eins an – oder importiere eine BOM aus KiCad bzw. JLCPCB.</MudAlert>
 }
 else
 {
