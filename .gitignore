@@ -498,3 +498,8 @@ $RECYCLE.BIN/
 
 # Lokal gespeicherte Datenblätter und Produktbilder
 src/Pinventory/files/
+
+# Einstellungen und Zertifikate aus der App (Entwicklung)
+src/Pinventory/pinventory.settings.json
+src/Pinventory/pinventory.settings.json.tmp
+src/Pinventory/certs/

@@ -1,0 +1,66 @@
+@inject AppPaths Paths
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+
+<MudGrid Spacing="4">
+    <MudItem xs="12" md="7">
+        <MudText Typo="Typo.h6" Class="mb-1">Datenordner</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            Alles, was Pinventory speichert, liegt in einem Ordner – in Docker unter <code>/data</code>, im LXC-Container unter
+            <code>/var/lib/pinventory</code>.
+        </MudText>
+        <MudSimpleTable Dense="true" Elevation="0" Outlined="true" Class="settings-table">
+            <tbody>
+                <tr><td>Ordner</td><td><code>@Paths.DataDirectory</code></td></tr>
+                <tr><td>Datenbank</td><td>@Size(dbSize)</td></tr>
+                <tr><td>Datenblätter und Bilder</td><td>@fileCount Dateien · @Size(fileSize)</td></tr>
+                <tr><td>Inhalt</td><td>@parts Bauteile · @variants Ausführungen · @locations Lagerorte · @projects Projekte</td></tr>
+            </tbody>
+        </MudSimpleTable>
+    </MudItem>
+
+    <MudItem xs="12" md="5">
+        <MudText Typo="Typo.h6" Class="mb-1">Sicherung</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            Lädt eine ZIP-Datei mit Datenbank, Datenblättern, Bildern, Einstellungen und Zertifikat herunter.
+            Sie enthält auch den Mouser-Schlüssel – also sicher aufbewahren.
+        </MudText>
+        <MudButton Href="api/backup" Target="_blank" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Download">
+            Sicherung herunterladen
+        </MudButton>
+
+        <MudText Typo="Typo.subtitle2" Class="mt-5 mb-1">Wiederherstellen</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary">
+            App beenden, den Inhalt der ZIP-Datei in den Datenordner entpacken (vorhandene Dateien ersetzen) und die App wieder starten.
+        </MudText>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private long dbSize;
+    private long fileSize;
+    private int fileCount;
+    private int parts, variants, locations, projects;
+
+    protected override async Task OnInitializedAsync()
+    {
+        dbSize = new[] { "", "-wal" }.Select(s => new FileInfo(Paths.DatabaseFile + s)).Where(f => f.Exists).Sum(f => f.Length);
+        if (Directory.Exists(Paths.FilesDirectory))
+        {
+            var files = new DirectoryInfo(Paths.FilesDirectory).EnumerateFiles("*", SearchOption.AllDirectories).ToList();
+            fileCount = files.Count;
+            fileSize = files.Sum(f => f.Length);
+        }
+        await using var db = await DbFactory.CreateDbContextAsync();
+        parts = await db.Parts.CountAsync();
+        variants = await db.PartVariants.CountAsync();
+        locations = await db.StorageLocations.CountAsync();
+        projects = await db.Projects.CountAsync();
+    }
+
+    private static string Size(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
+        _ => $"{bytes / 1024.0 / 1024.0:0.#} MB",
+    };
+}

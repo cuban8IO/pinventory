@@ -159,15 +159,24 @@ public class MouserNightlyRefresh(MouserImport import, IServiceScopeFactory scop
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (!config.GetValue("Pinventory:MouserNightlyRefresh", true)) return;
-        var limit = config.GetValue("Pinventory:MouserNightlyLimit", 200);
-
+        // Einstellungen werden bei jedem Durchlauf neu gelesen – Änderungen auf der Einstellungsseite gelten ohne Neustart.
         while (!stoppingToken.IsCancellationRequested)
         {
+            var hour = Math.Clamp(config.GetValue(UserSettings.NightlyHour, 3), 0, 23);
             var now = DateTime.Now;
-            var next = now.Date.AddHours(3);
+            var next = now.Date.AddHours(hour);
             if (next <= now) next = next.AddDays(1);
-            await Task.Delay(next - now, stoppingToken);
+            // Höchstens eine Stunde am Stück warten, damit eine geänderte Uhrzeit rechtzeitig greift.
+            var wait = next - now;
+            if (wait > TimeSpan.FromHours(1))
+            {
+                await Task.Delay(TimeSpan.FromHours(1), stoppingToken);
+                continue;
+            }
+            await Task.Delay(wait, stoppingToken);
+
+            if (!config.GetValue(UserSettings.NightlyRefresh, true)) continue;
+            var limit = Math.Max(1, config.GetValue(UserSettings.NightlyLimit, 200));
 
             using (var scope = scopes.CreateScope())
                 if (!scope.ServiceProvider.GetRequiredService<MouserClient>().IsConfigured) continue;

@@ -54,7 +54,7 @@ public record MouserSearchResult(IReadOnlyList<MouserPart> Parts, int Total, str
 /// Schlanker Client für die Mouser Search API (Stichwort- und Bestellnummernsuche).
 /// Ergebnisse werden einen Tag lang zwischengespeichert; Abfragen werden auf 30 pro Minute gedrosselt (Mouser-Limit).
 /// </summary>
-public class MouserClient(HttpClient http, IOptions<MouserOptions> options, ILogger<MouserClient> logger)
+public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> options, ILogger<MouserClient> logger)
 {
     private static readonly ConcurrentDictionary<string, (DateTime Time, MouserSearchResult Result)> Cache = new();
     private static readonly TimeSpan CacheDuration = TimeSpan.FromDays(1);
@@ -66,7 +66,7 @@ public class MouserClient(HttpClient http, IOptions<MouserOptions> options, ILog
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly Queue<DateTime> RecentRequests = new();
 
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(options.Value.ApiKey);
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(options.CurrentValue.ApiKey);
 
     /// <summary>Stichwortsuche, z.B. "74hc165".</summary>
     public Task<MouserSearchResult> SearchAsync(string keyword, int records = 25, CancellationToken ct = default)
@@ -100,17 +100,28 @@ public class MouserClient(HttpClient http, IOptions<MouserOptions> options, ILog
                ?? result.Parts.FirstOrDefault();
     }
 
-    private async Task<MouserSearchResult> QueryAsync(string path, string cacheKey, object body, string label, CancellationToken ct)
+    /// <summary>Prüft einen (noch nicht gespeicherten) Schlüssel mit einer kleinen Suche. Null = in Ordnung, sonst Fehlermeldung.</summary>
+    public async Task<string?> TestKeyAsync(string? apiKey = null, CancellationToken ct = default)
     {
-        if (!IsConfigured) return MouserSearchResult.Fail("Kein Mouser-API-Schlüssel hinterlegt (siehe README).");
-        if (Cache.TryGetValue(cacheKey, out var cached) && DateTime.UtcNow - cached.Time < CacheDuration)
+        apiKey = string.IsNullOrWhiteSpace(apiKey) ? null : apiKey.Trim();
+        var body = new { SearchByKeywordRequest = new { keyword = "NE555", records = 1, startingRecord = 0, searchOptions = "None", searchWithYourSignUpLanguage = "true" } };
+        var result = await QueryAsync("search/keyword", null, body, "Schlüsseltest", ct, apiKey);
+        return result.Error;
+    }
+
+    private async Task<MouserSearchResult> QueryAsync(string path, string? cacheKey, object body, string label, CancellationToken ct,
+        string? apiKey = null)
+    {
+        apiKey ??= options.CurrentValue.ApiKey;
+        if (string.IsNullOrWhiteSpace(apiKey)) return MouserSearchResult.Fail("Kein Mouser-API-Schlüssel hinterlegt (Einstellungen → Mouser).");
+        if (cacheKey is not null && Cache.TryGetValue(cacheKey, out var cached) && DateTime.UtcNow - cached.Time < CacheDuration)
             return cached.Result;
 
         try
         {
             await ThrottleAsync(ct);
             // Achtung: Der Schlüssel steht in der URL – HttpClient-Logging ist in appsettings.json deshalb auf Warning gestellt.
-            var url = $"{path}?apiKey={Uri.EscapeDataString(options.Value.ApiKey!)}";
+            var url = $"{path}?apiKey={Uri.EscapeDataString(apiKey)}";
             using var response = await http.PostAsJsonAsync(url, body, ct);
             var raw = await response.Content.ReadAsStringAsync(ct);
             logger.LogDebug("Mouser-Antwort für \"{Keyword}\" ({Status}): {Raw}", label, (int)response.StatusCode,
@@ -128,7 +139,7 @@ public class MouserClient(HttpClient http, IOptions<MouserOptions> options, ILog
                 .Select(ToPart)
                 .ToList();
             var result = new MouserSearchResult(parts, dto?.SearchResults?.NumberOfResult ?? parts.Count, null);
-            Cache[cacheKey] = (DateTime.UtcNow, result);
+            if (cacheKey is not null) Cache[cacheKey] = (DateTime.UtcNow, result);
             return result;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)

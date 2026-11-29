@@ -1,3 +1,6 @@
+using System.IO.Compression;
+using System.Net;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using MudBlazor;
@@ -7,6 +10,15 @@ using Pinventory.Data;
 using Pinventory.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Datenordner (Datenbank, Dateien, Einstellungen, Zertifikate) – in Docker/LXC z.B. /data bzw. /var/lib/pinventory.
+var paths = AppPaths.FromConfiguration(builder.Configuration, builder.Environment.ContentRootPath);
+builder.Services.AddSingleton(paths);
+
+// Mouser-Schlüssel aus den User-Secrets – auch außerhalb der Entwicklungsumgebung (lokale App).
+builder.Configuration.AddUserSecrets<Program>(optional: true);
+// Einstellungen aus der App zuletzt, damit sie Vorrang haben.
+builder.Configuration.AddJsonFile(paths.SettingsFile, optional: true, reloadOnChange: true);
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
@@ -18,8 +30,6 @@ builder.Services.AddMudServices(config =>
     config.SnackbarConfiguration.ShowCloseIcon = true;
 });
 
-// Mouser-Schlüssel aus den User-Secrets – auch außerhalb der Entwicklungsumgebung (lokale App).
-builder.Configuration.AddUserSecrets<Program>(optional: true);
 builder.Services.Configure<MouserOptions>(builder.Configuration.GetSection("Mouser"));
 builder.Services.AddHttpClient<MouserClient>(client =>
 {
@@ -31,17 +41,24 @@ builder.Services.AddHttpClient<MouserClient>(client =>
 builder.Services.AddHttpClient("files", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);
-    client.DefaultRequestHeaders.UserAgent.ParseAdd("Pinventory/1.0");
+    client.DefaultRequestHeaders.UserAgent.ParseAdd($"Pinventory/{AppInfo.Version.Split('-')[0]}");
 });
+builder.Services.AddHttpClient("github", UpdateService.ConfigureClient);
 builder.Services.AddSingleton(sp => new FileStore(
-    sp.GetRequiredService<IWebHostEnvironment>(),
+    paths,
     sp.GetRequiredService<IHttpClientFactory>().CreateClient("files"),
     sp.GetRequiredService<ILogger<FileStore>>()));
 builder.Services.AddSingleton<MouserImport>();
 builder.Services.AddHostedService<MouserNightlyRefresh>();
+builder.Services.AddSingleton<UserSettings>();
+builder.Services.AddSingleton<CertificateService>();
+builder.Services.AddSingleton<UpdateService>();
 
-builder.Services.AddDbContextFactory<PinventoryDbContext>(options =>
-    options.UseSqlite(builder.Configuration.GetConnectionString("Pinventory")));
+var connectionString = builder.Configuration.GetConnectionString("Pinventory") is { Length: > 0 } cs ? cs : paths.DefaultConnectionString;
+builder.Services.AddDbContextFactory<PinventoryDbContext>(options => options.UseSqlite(connectionString));
+
+// HTTPS mit dem Zertifikat aus den Einstellungen – zusätzlich zu den HTTP-Adressen.
+builder.WebHost.ConfigureKestrel((context, kestrel) => HttpsSetup.Configure(context.Configuration, paths, kestrel));
 
 var app = builder.Build();
 
@@ -55,8 +72,8 @@ using (var scope = app.Services.CreateScope())
 
 if (!app.Environment.IsDevelopment())
 {
+    // Kein HSTS: Die App läuft im Heimnetz oft parallel per HTTP und HTTPS auf verschiedenen Ports.
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
-    app.UseHsts();
 }
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 
@@ -67,8 +84,89 @@ app.UseStaticFiles(new StaticFileOptions { FileProvider = new PhysicalFileProvid
 
 app.UseAntiforgery();
 
+// Sicherung: Datenbank (konsistente Kopie per VACUUM INTO), Dateien und Einstellungen als ZIP.
+app.MapGet("/api/backup", async () =>
+{
+    var temp = Path.Combine(Path.GetTempPath(), $"pinventory-backup-{Guid.NewGuid():N}");
+    var db = temp + ".db";
+    var zipFile = temp + ".zip";
+    try
+    {
+        await using (var connection = new SqliteConnection(connectionString))
+        {
+            await connection.OpenAsync();
+            await using var command = connection.CreateCommand();
+            command.CommandText = "VACUUM INTO $path";
+            command.Parameters.AddWithValue("$path", db);
+            await command.ExecuteNonQueryAsync();
+        }
+        SqliteConnection.ClearAllPools();
+        using (var zip = ZipFile.Open(zipFile, ZipArchiveMode.Create))
+        {
+            zip.CreateEntryFromFile(db, "pinventory.db");
+            if (File.Exists(paths.SettingsFile)) zip.CreateEntryFromFile(paths.SettingsFile, "pinventory.settings.json");
+            foreach (var dir in new[] { paths.FilesDirectory, paths.CertificatesDirectory }.Where(Directory.Exists))
+                foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+                    zip.CreateEntryFromFile(file, Path.GetRelativePath(paths.DataDirectory, file).Replace('\\', '/'));
+        }
+        // Die ZIP-Datei wird nach dem Senden gelöscht (FileOptions.DeleteOnClose).
+        var stream = new FileStream(zipFile, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 81920,
+            FileOptions.DeleteOnClose | FileOptions.Asynchronous);
+        return Results.File(stream, "application/zip", $"pinventory-backup-{DateTime.Now:yyyy-MM-dd-HHmm}.zip");
+    }
+    finally
+    {
+        if (File.Exists(db)) File.Delete(db);
+    }
+});
+
+// Öffentlicher Teil des HTTPS-Zertifikats – zum Vertrauen auf Handy oder PC.
+app.MapGet("/api/certificate.crt", (CertificateService certificates) =>
+    certificates.ExportPublicPem() is { } pem
+        ? Results.File(System.Text.Encoding.ASCII.GetBytes(pem), "application/x-x509-ca-cert", "pinventory.crt")
+        : Results.NotFound());
+
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
 app.Run();
+
+/// <summary>Richtet die Kestrel-Endpunkte ein, wenn HTTPS in den Einstellungen aktiviert ist.</summary>
+internal static class HttpsSetup
+{
+    public static void Configure(IConfiguration config, AppPaths paths, Microsoft.AspNetCore.Server.Kestrel.Core.KestrelServerOptions kestrel)
+    {
+        if (!config.GetValue(UserSettings.HttpsEnabled, false)) return;
+        var file = config[UserSettings.HttpsCertificate];
+        if (string.IsNullOrWhiteSpace(file)) return;
+        var cert = CertificateService.Load(Path.IsPathRooted(file) ? file : Path.Combine(paths.DataDirectory, file),
+            config[UserSettings.HttpsPassword]);
+        if (cert is null)
+        {
+            Console.Error.WriteLine("HTTPS ist aktiviert, aber das Zertifikat lässt sich nicht laden – die App läuft nur per HTTP.");
+            return;
+        }
+
+        // Sobald ein Endpunkt im Code festgelegt wird, ignoriert Kestrel ASPNETCORE_URLS – die HTTP-Adressen also übernehmen.
+        var urls = (config["urls"] ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var httpCount = 0;
+        foreach (var url in urls)
+        {
+            if (!Uri.TryCreate(url.Replace("://*", "://0.0.0.0").Replace("://+", "://0.0.0.0"), UriKind.Absolute, out var uri)
+                || uri.Scheme != "http") continue;
+            if (uri.Host is "localhost") kestrel.ListenLocalhost(uri.Port);
+            else if (IPAddress.TryParse(uri.Host, out var ip)) kestrel.Listen(ip, uri.Port);
+            else kestrel.ListenAnyIP(uri.Port);
+            httpCount++;
+        }
+        if (httpCount == 0)
+        {
+            var ports = (config["http_ports"] ?? "").Split(';', ',').Select(p => int.TryParse(p.Trim(), out var n) ? n : 0).Where(n => n > 0).ToList();
+            foreach (var port in ports.DefaultIfEmpty(5285)) kestrel.ListenAnyIP(port);
+        }
+
+        var httpsPort = config.GetValue(UserSettings.HttpsPort, UserSettings.DefaultHttpsPort);
+        kestrel.ListenAnyIP(httpsPort, listen => listen.UseHttps(cert));
+    }
+}

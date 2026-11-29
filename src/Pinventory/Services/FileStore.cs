@@ -4,11 +4,11 @@ namespace Pinventory.Services;
 /// Lokale Ablage für Datenblätter und Produktbilder im Ordner "files" neben der Datenbank.
 /// Die Dateien sind unter /files/… im Browser abrufbar.
 /// </summary>
-public class FileStore(IWebHostEnvironment env, HttpClient http, ILogger<FileStore> logger)
+public class FileStore(AppPaths paths, HttpClient http, ILogger<FileStore> logger)
 {
     private const long MaxBytes = 25 * 1024 * 1024;
 
-    public string Root { get; } = Path.Combine(env.ContentRootPath, "files");
+    public string Root { get; } = paths.FilesDirectory;
 
     /// <summary>Adresse für den Browser, z.B. "files/v12/datenblatt.pdf".</summary>
     public static string Url(string relativePath) => "files/" + relativePath.Replace('\\', '/');

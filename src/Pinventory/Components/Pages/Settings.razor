@@ -1,0 +1,47 @@
+@page "/settings"
+@page "/settings/{Tab}"
+@inject NavigationManager Nav
+
+<PageTitle>Einstellungen · Pinventory</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-1">Einstellungen</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+    Mouser-Anbindung, HTTPS-Zertifikat, Sicherung und Informationen zur installierten Version.
+</MudText>
+
+<MudTabs Outlined="true" Rounded="true" Border="true" TabPanelsClass="pa-4" ActivePanelIndex="activeIndex"
+         ActivePanelIndexChanged="OnTabChanged" KeepPanelsAlive="false">
+    <MudTabPanel Text="Allgemein" Icon="@Icons.Material.Filled.Tune">
+        <GeneralSettings />
+    </MudTabPanel>
+    <MudTabPanel Text="Mouser" Icon="@Icons.Material.Filled.TravelExplore">
+        <MouserSettings />
+    </MudTabPanel>
+    <MudTabPanel Text="HTTPS & Zertifikat" Icon="@Icons.Material.Filled.Lock">
+        <CertificateSettings />
+    </MudTabPanel>
+    <MudTabPanel Text="Daten & Sicherung" Icon="@Icons.Material.Filled.Storage">
+        <DataSettings />
+    </MudTabPanel>
+    <MudTabPanel Text="Über Pinventory" Icon="@Icons.Material.Filled.Info">
+        <AboutPanel />
+    </MudTabPanel>
+</MudTabs>
+
+@code {
+    private static readonly string[] Tabs = ["general", "mouser", "https", "data", "about"];
+
+    [Parameter] public string? Tab { get; set; }
+
+    private int activeIndex;
+
+    protected override void OnParametersSet() =>
+        activeIndex = Math.Max(0, Array.IndexOf(Tabs, (Tab ?? "general").ToLowerInvariant()));
+
+    private void OnTabChanged(int index)
+    {
+        activeIndex = index;
+        // Adresse mitführen, damit ein Neuladen bzw. ein Link wieder auf demselben Reiter landet.
+        Nav.NavigateTo($"settings/{Tabs[index]}", replace: true);
+    }
+}
