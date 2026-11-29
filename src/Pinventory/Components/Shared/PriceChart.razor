@@ -1,0 +1,114 @@
+@* Preisverlauf aus den gespeicherten Mouser-Preisstaffeln – je Staffel (1, 10, 100 Stück) eine Linie. *@
+@using System.Globalization
+
+@if (dates.Count == 0)
+{
+    <MudText Typo="Typo.caption" Class="mud-text-secondary">Noch keine Preise gespeichert.</MudText>
+}
+else
+{
+    <svg viewBox="0 0 @W @H" class="price-chart" role="img" aria-label="Preisverlauf">
+        @* Gitterlinien mit Preisen *@
+        @foreach (var tick in ticks)
+        {
+            var y = Y(tick);
+            <line x1="@Pad" x2="@(W - 8)" y1="@F(y)" y2="@F(y)" class="price-grid" />
+            @SvgText(Pad - 6, y + 4, "end", Money(tick))
+        }
+        @* Datumsachse: erstes, letztes und ggf. mittleres Datum *@
+        @foreach (var i in LabelIndexes())
+        {
+            @SvgText(X(i), H - 6, "middle", dates[i].ToLocalTime().ToString("dd.MM.yy"))
+        }
+        @for (var s = 0; s < series.Count; s++)
+        {
+            var (qty, values) = series[s];
+            var color = Colors[s % Colors.Length];
+            var points = string.Join(" ", values.Select((v, i) => v is decimal p ? $"{F(X(i))},{F(Y(p))}" : null).OfType<string>());
+            <polyline points="@points" fill="none" stroke="@color" stroke-width="2" stroke-linejoin="round" />
+            @for (var i = 0; i < values.Count; i++)
+            {
+                if (values[i] is decimal p)
+                {
+                    <circle cx="@F(X(i))" cy="@F(Y(p))" r="3" fill="@color">
+                        <title>@qty Stk.: @Money(p) am @dates[i].ToLocalTime().ToString("g")</title>
+                    </circle>
+                }
+            }
+        }
+    </svg>
+    <div class="d-flex flex-wrap gap-3 mt-1">
+        @for (var s = 0; s < series.Count; s++)
+        {
+            var (qty, values) = series[s];
+            <MudText Typo="Typo.caption">
+                <span class="price-swatch" style="background: @Colors[s % Colors.Length]"></span>
+                ab @qty Stk.: <b>@Money(values.Last(v => v is not null)!.Value)</b>
+                @Trend(values)
+            </MudText>
+        }
+        @if (dates.Count == 1)
+        {
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">Der Verlauf entsteht mit jeder Aktualisierung (auch nachts automatisch).</MudText>
+        }
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<PriceSnapshot> Snapshots { get; set; } = [];
+    [Parameter] public string? Currency { get; set; }
+
+    private const int W = 460, H = 190, Pad = 62, Top = 10, Bottom = 26;
+    private static readonly string[] Colors = ["var(--mud-palette-primary)", "var(--mud-palette-secondary)", "var(--mud-palette-tertiary)"];
+    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
+
+    private List<DateTime> dates = [];
+    private List<(int Quantity, List<decimal?> Values)> series = [];
+    private List<decimal> ticks = [];
+    private decimal min, max;
+
+    protected override void OnParametersSet()
+    {
+        dates = Snapshots.Select(s => s.CapturedAt).Distinct().Order().ToList();
+        var breaks = Snapshots.Select(s => s.BreakQuantity).Distinct().Order().ToList();
+        // Typische Staffeln zeigen: 1, 10, 100 – sonst die drei kleinsten.
+        var chosen = new[] { 1, 10, 100 }.Where(breaks.Contains).ToList();
+        if (chosen.Count == 0) chosen = breaks.Take(3).ToList();
+
+        series = chosen.Select(q => (q, dates.Select(d => Snapshots.FirstOrDefault(s => s.CapturedAt == d && s.BreakQuantity == q)?.Price).ToList()))
+            .Where(s => s.Item2.Any(v => v is not null))
+            .ToList();
+
+        var all = series.SelectMany(s => s.Values).OfType<decimal>().ToList();
+        if (all.Count == 0) { dates = []; return; }
+        min = all.Min();
+        max = all.Max();
+        if (max - min < 0.0001m) { min *= 0.9m; max = max * 1.1m + 0.001m; }
+        var pad = (max - min) * 0.1m;
+        min = Math.Max(0, min - pad);
+        max += pad;
+        ticks = [min, (min + max) / 2, max];
+    }
+
+    private double X(int index) => dates.Count == 1 ? (Pad + W - 8) / 2.0 : Pad + index * (W - 8 - Pad) / (double)(dates.Count - 1);
+    private double Y(decimal price) => Top + (double)((max - price) / (max - min)) * (H - Top - Bottom);
+    /// <summary>SVG-Beschriftung – "&lt;text&gt;" ist in Razor reserviert, daher als Markup.</summary>
+    private static MarkupString SvgText(double x, double y, string anchor, string content) =>
+        new($"<text x=\"{F(x)}\" y=\"{F(y)}\" text-anchor=\"{anchor}\" class=\"price-axis\">{System.Net.WebUtility.HtmlEncode(content)}</text>");
+
+    private static string F(double v) => v.ToString("0.#", CultureInfo.InvariantCulture);
+
+    private IEnumerable<int> LabelIndexes() =>
+        dates.Count switch { 1 => [0], 2 => [0, 1], _ => [0, dates.Count / 2, dates.Count - 1] };
+
+    private string Money(decimal value) =>
+        value.ToString(value < 1 ? "0.000" : "0.00", German) + (Currency is null or "EUR" ? " €" : $" {Currency}");
+
+    private string Trend(List<decimal?> values)
+    {
+        var known = values.OfType<decimal>().ToList();
+        if (known.Count < 2 || known[0] == 0) return "";
+        var change = (known[^1] - known[0]) / known[0] * 100;
+        return Math.Abs(change) < 0.5m ? "(unverändert)" : $"({(change > 0 ? "+" : "")}{change.ToString("0", German)} %)";
+    }
+}

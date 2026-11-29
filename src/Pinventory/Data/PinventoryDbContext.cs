@@ -8,6 +8,8 @@ public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) 
     public DbSet<PartVariant> PartVariants => Set<PartVariant>();
     public DbSet<StockItem> StockItems => Set<StockItem>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    public DbSet<PriceSnapshot> PriceSnapshots => Set<PriceSnapshot>();
+    public DbSet<CategoryMapping> CategoryMappings => Set<CategoryMapping>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<StorageLocation> StorageLocations => Set<StorageLocation>();
     public DbSet<Package> Packages => Set<Package>();
@@ -68,6 +70,11 @@ public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) 
                 .HasForeignKey(v => v.PackageId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(v => new { v.PartId, v.PackageId });
             e.HasIndex(v => v.PartNumber);
+            e.OwnsOne(v => v.Mouser, m =>
+            {
+                m.Ignore(x => x.IsObsolete);
+                m.Property(x => x.UnitWeightKg).HasConversion<double?>();
+            });
             e.Ignore(v => v.TotalQuantity);
             e.Ignore(v => v.IsLowStock);
         });
@@ -89,6 +96,22 @@ public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) 
             e.HasOne(m => m.ToLocation).WithMany()
                 .HasForeignKey(m => m.ToLocationId).OnDelete(DeleteBehavior.SetNull);
             e.HasIndex(m => m.CreatedAt);
+        });
+
+        modelBuilder.Entity<PriceSnapshot>(e =>
+        {
+            e.HasOne(p => p.PartVariant).WithMany()
+                .HasForeignKey(p => p.PartVariantId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(p => p.Price).HasConversion<double>();
+            e.HasIndex(p => new { p.PartVariantId, p.CapturedAt });
+        });
+
+        modelBuilder.Entity<CategoryMapping>(e =>
+        {
+            e.HasOne(m => m.Category).WithMany()
+                .HasForeignKey(m => m.CategoryId).OnDelete(DeleteBehavior.Cascade);
+            e.Property(m => m.MouserCategory).UseCollation("NOCASE");
+            e.HasIndex(m => m.MouserCategory).IsUnique();
         });
 
         modelBuilder.Entity<Category>().HasData(SeedCategories());

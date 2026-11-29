@@ -3,6 +3,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject MouserClient Mouser
+@inject MouserImport Import
 
 <MudDialog>
     <TitleContent>
@@ -86,6 +87,7 @@
     private int quantity;
     private int formVersion;
     private PackagePicker packageField = default!;
+    private MouserPart? mouserHit;
 
     /// <summary>Öffnet den Dialog; true, wenn gespeichert oder gelöscht wurde.</summary>
     public static async Task<bool> ShowAsync(IDialogService dialogs, int partId, string partName, int? variantId,
@@ -150,6 +152,7 @@
         model.MouserPartNumber = hit.MouserPartNumber;
         if (hit.DataSheetUrl is not null) model.DatasheetUrl = hit.DataSheetUrl;
         if (PackageMatcher.Find(Packages, hit) is { } package) model.PackageId = package.Id;
+        mouserHit = hit;
         formVersion++;
     }
 
@@ -177,6 +180,7 @@
         else
             await Inventory.TouchPartOfVariantAsync(db, model.Id);
 
+        if (mouserHit is not null) await Import.ApplyAsync(model.Id, mouserHit);
         Dialog.Close(DialogResult.Ok(true));
     }
 

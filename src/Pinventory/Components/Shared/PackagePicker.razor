@@ -1,7 +1,7 @@
 @* Auswahl einer Bauform aus der Liste. Tippen filtert nur – freie Eingaben sind nicht möglich. *@
 
 <MudAutocomplete T="int?" @ref="field" Value="Value" ValueChanged="ValueChanged" Label="@Label"
-                 SearchFunc="Search" ToStringFunc="NameOf" SelectValueOnTab="true" MaxItems="null"
+                 SearchFunc="Search" ToStringFunc="NameOf" SelectValueOnTab="true" OpenOnFocus="false" MaxItems="null"
                  CoerceText="false" CoerceValue="false" ResetValueOnEmptyText="true" Clearable="true"
                  Placeholder="tippen zum Suchen, z.B. 0805, sot, dip"
                  Variant="Variant.Outlined" Margin="Margin" Dense="true"

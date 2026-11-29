@@ -5,6 +5,7 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 @inject MouserClient Mouser
+@inject MouserImport Import
 
 <PageTitle>@(IsNew ? "Neues Bauteil" : model?.Name) · Pinventory</PageTitle>
 
@@ -47,6 +48,38 @@ else
                 </MudButton>
             </div>
         </MudPaper>
+
+        @* ---- Ausführungen: Mouser-Angaben, Preise, Datenblatt ---- *@
+        @if (model.Variants.Count > 0)
+        {
+            <MudPaper Outlined="true" Class="pa-4 mb-4" Style="max-width: 64rem">
+                <div class="d-flex align-center gap-2 mb-2">
+                    <MudIcon Icon="@Icons.Material.Filled.DeveloperBoard" Size="Size.Small" Color="Color.Primary" />
+                    <MudText Typo="Typo.subtitle1"><b>Ausführungen</b></MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">Mouser-Angaben, Preise, Datenblatt</MudText>
+                </div>
+                <MudExpansionPanels MultiExpansion="true" Elevation="0" Outlined="true">
+                    @foreach (var v in model.Variants.OrderBy(x => PackageName(x.PackageId) ?? "~").ThenBy(x => x.Id))
+                    {
+                        <MudExpansionPanel @key="v.Id" Expanded="@(model.Variants.Count == 1)">
+                            <TitleContent>
+                                <div class="d-flex align-center gap-2 flex-wrap">
+                                    <b>@(PackageName(v.PackageId) ?? "ohne Bauform")</b>
+                                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@v.Manufacturer @v.PartNumber</MudText>
+                                    @if (v.Mouser?.IsObsolete == true)
+                                    {
+                                        <MudChip T="string" Size="Size.Small" Color="Color.Error">abgekündigt</MudChip>
+                                    }
+                                </div>
+                            </TitleContent>
+                            <ChildContent>
+                                <VariantDetails Item="v" Changed="ReloadStockAsync" />
+                            </ChildContent>
+                        </MudExpansionPanel>
+                    }
+                </MudExpansionPanels>
+            </MudPaper>
+        }
     }
 
     <EditForm Model="model" OnValidSubmit="SaveAsync" @onkeydown="OnFormKeyDown">
@@ -245,6 +278,10 @@ else
     private List<Package> packages = [];
     private Dictionary<int, string> packageNames = [];
     private List<AttributeDefinition> definitions = [];
+    private List<CategoryMapping> mappings = [];
+
+    /// <summary>Gewählter Mouser-Treffer – seine Angaben werden nach dem Speichern übernommen.</summary>
+    private MouserPart? mouserHit;
     private List<string> knownValues = [];
     private List<string> knownManufacturers = [];
 
@@ -278,6 +315,7 @@ else
         packages = await db.Packages.AsNoTracking().OrderBy(p => p.SortOrder).ToListAsync();
         packageNames = packages.ToDictionary(p => p.Id, p => p.Name);
         definitions = await db.AttributeDefinitions.AsNoTracking().ToListAsync();
+        mappings = await db.CategoryMappings.AsNoTracking().ToListAsync();
         allParts = await Inventory.LoadPartsWithVariantsAsync(db);
 
         // Vorschläge aus bereits erfassten Bauteilen.
@@ -390,6 +428,15 @@ else
         if (hit.DataSheetUrl is not null) variant.DatasheetUrl = hit.DataSheetUrl;
         if (PackageMatcher.Find(packages, hit) is { } package) variant.PackageId = package.Id;
 
+        // Kategorie, Wert und Eigenschaften vorschlagen – nur leere Felder werden gefüllt.
+        mouserHit = hit;
+        var suggestion = MouserMapping.Suggest(hit, categories, mappings, definitions, model.CategoryId);
+        if (model.CategoryId is null && suggestion.CategoryId is int suggestedCategory) OnCategoryChanged(suggestedCategory);
+        if (string.IsNullOrWhiteSpace(model.Value) && suggestion.Value is not null) model.Value = suggestion.Value;
+        if (suggestion.Name is not null) model.Name = suggestion.Name;
+        foreach (var (defId, value) in suggestion.Attributes)
+            if (string.IsNullOrWhiteSpace(attributeInputs.GetValueOrDefault(defId))) attributeInputs[defId] = value;
+
         formVersion++;
         Snackbar.Add($"Daten von Mouser übernommen: {hit.ManufacturerPartNumber}", Severity.Success);
     }
@@ -499,6 +546,13 @@ else
 
         if (quantity > 0 || locationId is not null)
             await Inventory.AddStockAsync(db, variantId, locationId, quantity);
+
+        if (mouserHit is not null)
+        {
+            await Import.ApplyAsync(variantId, mouserHit);
+            await Import.RememberCategoryAsync(mouserHit.Category, model.CategoryId);
+            mouserHit = null;
+        }
 
         Snackbar.Add(message, Severity.Success);
 

@@ -9,7 +9,7 @@
             case AttributeType.Auswahl:
                 @* Suchfeld statt Dropdown: tippen filtert, Tab übernimmt – nur vorgegebene Werte möglich. *@
                 <MudAutocomplete T="string" @ref="choices[d.Id]" Value="Get(d)" ValueChanged="v => Set(d, v)" Label="@LabelFor(d)"
-                                 SearchFunc="(text, _) => SearchOptions(d, text)" SelectValueOnTab="true" MaxItems="null"
+                                 SearchFunc="(text, _) => SearchOptions(d, text)" SelectValueOnTab="true" OpenOnFocus="false" MaxItems="null"
                                  CoerceText="false" CoerceValue="false" ResetValueOnEmptyText="true" Clearable="true"
                                  RelativeWidth="DropdownWidth.Adaptive" Dense="true" Variant="Variant.Outlined" Margin="Margin" />
                 break;
