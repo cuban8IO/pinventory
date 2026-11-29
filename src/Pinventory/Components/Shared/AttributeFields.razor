@@ -20,7 +20,7 @@
                               Error="@HasError(d)" ErrorText="@L("Keine gültige Zahl")"
                               Variant="Variant.Outlined" Margin="Margin" />
                 break;
-            @L("default:")
+            default:
                 <MudTextField T="string" @ref="texts[d.Id]" Value="Get(d)" ValueChanged="v => Set(d, v)" Label="@LabelFor(d)"
                               Immediate="true" autocomplete="off"
                               Adornment="@(string.IsNullOrEmpty(d.Unit) ? Adornment.None : Adornment.End)" AdornmentText="@d.Unit"

@@ -528,7 +528,6 @@ public static partial class Loc
         ["belegt"] = "occupied",
         ["beliebige Bauform"] = "any package",
         ["beschaffen"] = "to order",
-        ["default:"] = "default:",
         ["diese Ausführung"] = "this variant",
         ["einlagern ·"] = "stock in ·",
         ["fehlen {0}"] = "{0} missing",
