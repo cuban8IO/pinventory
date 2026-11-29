@@ -1,0 +1,15 @@
+**/bin/
+**/obj/
+**/*.db
+**/*.db-shm
+**/*.db-wal
+**/files/
+**/certs/
+**/pinventory.settings.json
+.git/
+.github/
+.claude/
+.vs/
+.vscode/
+website/
+deploy/

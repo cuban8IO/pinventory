@@ -1,0 +1,23 @@
+# Pinventory with Docker Compose
+#   docker compose up -d          start
+#   docker compose pull && docker compose up -d   update
+# Use the tag "dev" instead of "latest" for the current development build.
+services:
+  pinventory:
+    image: ghcr.io/cuban8io/pinventory:latest
+    container_name: pinventory
+    restart: unless-stopped
+    ports:
+      - "5285:5285"   # HTTP
+      - "5286:5286"   # HTTPS (after enabling it under Settings → HTTPS & certificate)
+    volumes:
+      - pinventory-data:/data
+    environment:
+      - TZ=Europe/Berlin
+      # Optional: Mouser API key (can also be entered under Settings → Mouser)
+      # - Mouser__ApiKey=your-key
+      # Optional: create the starter data (categories, packages) in German
+      # - Pinventory__StarterDataLanguage=de
+
+volumes:
+  pinventory-data:
