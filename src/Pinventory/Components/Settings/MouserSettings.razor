@@ -1,0 +1,146 @@
+@inject UserSettings Settings
+@inject MouserClient Mouser
+@inject ISnackbar Snackbar
+
+<MudGrid Spacing="4">
+    <MudItem xs="12" md="7">
+        <MudText Typo="Typo.h6" Class="mb-1">API-Schlüssel</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            Pinventory nutzt die <b>Search API</b> von Mouser. Den kostenlosen Schlüssel gibt es nach der Anmeldung im
+            <MudLink Href="https://www.mouser.com/api-hub/" Target="_blank">Mouser API Hub</MudLink> unter „Search API“.
+        </MudText>
+
+        <div class="d-flex align-center gap-2 mb-3">
+            @if (Mouser.IsConfigured)
+            {
+                <MudChip T="string" Color="Color.Success" Size="Size.Small" Icon="@Icons.Material.Filled.CheckCircle">Schlüssel hinterlegt</MudChip>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    @(storedInFile ? "in den Einstellungen gespeichert" : "aus Umgebungsvariable, User-Secrets oder appsettings.json")
+                </MudText>
+            }
+            else
+            {
+                <MudChip T="string" Color="Color.Warning" Size="Size.Small" Icon="@Icons.Material.Filled.Warning">Kein Schlüssel hinterlegt</MudChip>
+            }
+        </div>
+
+        <MudTextField @bind-Value="newKey" Label="@(Mouser.IsConfigured ? "Neuen Schlüssel eingeben" : "Schlüssel eingeben")"
+                      Variant="Variant.Outlined" Immediate="true" InputType="@(showKey ? InputType.Text : InputType.Password)"
+                      Adornment="Adornment.End" AdornmentIcon="@(showKey ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
+                      OnAdornmentClick="() => showKey = !showKey"
+                      HelperText="Der Schlüssel wird nur im Datenordner gespeichert und nie angezeigt." />
+
+        @if (testResult is not null)
+        {
+            <MudAlert Severity="@(testOk ? Severity.Success : Severity.Error)" Dense="true" Class="mt-3">@testResult</MudAlert>
+        }
+
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.NetworkCheck" OnClick="TestAsync"
+                       Disabled="@(testing || (string.IsNullOrWhiteSpace(newKey) && !Mouser.IsConfigured))">
+                @(testing ? "Prüfe …" : "Verbindung testen")
+            </MudButton>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveKeyAsync"
+                       Disabled="@(testing || string.IsNullOrWhiteSpace(newKey))">
+                Schlüssel speichern
+            </MudButton>
+            @if (storedInFile)
+            {
+                <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="RemoveKey">
+                    Schlüssel entfernen
+                </MudButton>
+            }
+        </div>
+    </MudItem>
+
+    <MudItem xs="12" md="5">
+        <MudText Typo="Typo.h6" Class="mb-1">Nächtliche Aktualisierung</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            Holt Preise, Lagerbestand und Lebenszyklus für alle Ausführungen mit Mouser-Nummer – gedrosselt auf 30 Abfragen pro Minute.
+        </MudText>
+        <MudSwitch T="bool" @bind-Value="nightly" Label="Jede Nacht aktualisieren" Color="Color.Primary" />
+        <div class="d-flex gap-2 mt-2">
+            <MudSelect T="int" @bind-Value="hour" Label="Uhrzeit" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(!nightly)" Style="max-width: 8rem">
+                @for (var h = 0; h < 24; h++)
+                {
+                    var value = h;
+                    <MudSelectItem T="int" Value="value">@($"{value:00}:00")</MudSelectItem>
+                }
+            </MudSelect>
+            <MudNumericField T="int" @bind-Value="limit" Label="Höchstens Ausführungen" Variant="Variant.Outlined" Margin="Margin.Dense"
+                             Min="1" Max="5000" Disabled="@(!nightly)" Style="max-width: 12rem" />
+        </div>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveRefresh" Class="mt-3">
+            Speichern
+        </MudButton>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private string? newKey;
+    private bool showKey;
+    private bool storedInFile;
+    private bool testing;
+    private string? testResult;
+    private bool testOk;
+    private bool nightly;
+    private int hour;
+    private int limit;
+
+    protected override void OnInitialized()
+    {
+        storedInFile = Settings.IsStoredInFile(UserSettings.MouserApiKey);
+        nightly = Settings.Get(UserSettings.NightlyRefresh, true);
+        hour = Math.Clamp(Settings.Get(UserSettings.NightlyHour, 3), 0, 23);
+        limit = Math.Max(1, Settings.Get(UserSettings.NightlyLimit, 200));
+    }
+
+    private async Task TestAsync()
+    {
+        testing = true;
+        testResult = null;
+        try
+        {
+            var error = string.IsNullOrWhiteSpace(newKey)
+                ? await Mouser.TestKeyAsync()
+                : await Mouser.TestKeyAsync(newKey);
+            testOk = error is null;
+            testResult = error ?? "Verbindung klappt – Mouser hat geantwortet.";
+        }
+        finally
+        {
+            testing = false;
+        }
+    }
+
+    private async Task SaveKeyAsync()
+    {
+        if (string.IsNullOrWhiteSpace(newKey)) return;
+        await TestAsync();
+        if (!testOk) return;
+        Settings.Set(UserSettings.MouserApiKey, newKey.Trim());
+        newKey = null;
+        showKey = false;
+        storedInFile = true;
+        Snackbar.Add("Mouser-Schlüssel gespeichert.", Severity.Success);
+    }
+
+    private void RemoveKey()
+    {
+        Settings.Set(UserSettings.MouserApiKey, null);
+        storedInFile = false;
+        testResult = null;
+        Snackbar.Add("Mouser-Schlüssel entfernt.", Severity.Info);
+    }
+
+    private void SaveRefresh()
+    {
+        Settings.Set(new Dictionary<string, object?>
+        {
+            [UserSettings.NightlyRefresh] = nightly,
+            [UserSettings.NightlyHour] = hour,
+            [UserSettings.NightlyLimit] = limit,
+        });
+        Snackbar.Add("Einstellungen gespeichert.", Severity.Success);
+    }
+}

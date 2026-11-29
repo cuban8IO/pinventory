@@ -372,3 +372,19 @@ kbd {
 .bom-excluded td {
     opacity: .45;
 }
+
+/* ---- Einstellungen ---- */
+.settings-table td:first-child { color: var(--mud-palette-text-secondary); white-space: nowrap; width: 1%; padding-right: 1.5rem; }
+.settings-table code, .thumbprint { font-size: 0.8rem; word-break: break-all; }
+.update-command {
+    background: var(--mud-palette-background-gray); border: 1px solid var(--mud-palette-lines-default); border-radius: 6px;
+    padding: 0.6rem 0.8rem; font-size: 0.85rem; white-space: pre-wrap; margin: 0;
+}
+.markdown h2 { font-size: 1.15rem; font-weight: 600; margin: 1.25rem 0 0.4rem; }
+.markdown h2:first-child { margin-top: 0; }
+.markdown h3 { font-size: 0.95rem; font-weight: 600; margin: 0.8rem 0 0.3rem; color: var(--mud-palette-text-secondary); }
+.markdown ul { padding-left: 1.4rem; margin: 0.2rem 0 0.6rem; }
+.markdown li { margin: 0.15rem 0; }
+.markdown p { margin: 0.3rem 0; }
+.markdown code { font-size: 0.85em; background: var(--mud-palette-background-gray); padding: 0 0.25rem; border-radius: 3px; }
+.markdown a { color: var(--mud-palette-primary); }

@@ -1,0 +1,69 @@
+@inject UserSettings Settings
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+
+<MudGrid Spacing="4">
+    <MudItem xs="12" md="7">
+        <MudText Typo="Typo.h6" Class="mb-1">Adresse für QR-Etiketten</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            Unter dieser Adresse erreicht das Handy die App. Sie steht in jedem QR-Code; leer = Adresse wird beim Drucken vorgeschlagen.
+        </MudText>
+        <MudTextField @bind-Value="publicUrl" Label="Öffentliche Adresse" Placeholder="http://192.168.1.20:5285/" Variant="Variant.Outlined"
+                      Immediate="true" Clearable="true" Error="@(!IsValidUrl)" ErrorText="Bitte eine vollständige Adresse mit http:// oder https:// angeben" />
+        @if (addresses.Count > 0)
+        {
+            <div class="d-flex align-center flex-wrap gap-1 mt-2">
+                <MudText Typo="Typo.caption" Class="mud-text-secondary mr-1">Vorschläge:</MudText>
+                @foreach (var url in addresses)
+                {
+                    <MudChip T="string" Size="Size.Small" Variant="@(publicUrl == url ? Variant.Filled : Variant.Outlined)" Color="Color.Primary"
+                             OnClick="() => publicUrl = url">@url</MudChip>
+                }
+            </div>
+        }
+    </MudItem>
+
+    <MudItem xs="12" md="5">
+        <MudText Typo="Typo.h6" Class="mb-1">Nach Updates suchen</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            Fragt bei GitHub nach, ob es eine neue Version gibt (höchstens alle 6 Stunden, ohne Daten über dein Lager).
+        </MudText>
+        <MudSwitch T="bool" @bind-Value="updateCheck" Label="Automatisch nach neuen Versionen suchen" Color="Color.Primary" />
+    </MudItem>
+
+    <MudItem xs="12">
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="Save" Disabled="@(!IsValidUrl)">
+            Speichern
+        </MudButton>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private string? publicUrl;
+    private bool updateCheck;
+    private List<string> addresses = [];
+
+    private bool IsValidUrl => string.IsNullOrWhiteSpace(publicUrl)
+                               || (Uri.TryCreate(publicUrl.Trim(), UriKind.Absolute, out var u) && u.Scheme is "http" or "https");
+
+    protected override void OnInitialized()
+    {
+        publicUrl = Settings.Get(UserSettings.PublicBaseUrl);
+        updateCheck = Settings.Get(UserSettings.UpdateCheck, true);
+        var port = new Uri(Nav.BaseUri).Port;
+        addresses = LabelService.LocalAddresses().Select(ip => $"http://{ip}:{port}/").ToList();
+    }
+
+    private void Save()
+    {
+        var url = string.IsNullOrWhiteSpace(publicUrl) ? null : publicUrl.Trim();
+        if (url is not null && !url.EndsWith('/')) url += "/";
+        publicUrl = url;
+        Settings.Set(new Dictionary<string, object?>
+        {
+            [UserSettings.PublicBaseUrl] = url,
+            [UserSettings.UpdateCheck] = updateCheck,
+        });
+        Snackbar.Add("Einstellungen gespeichert.", Severity.Success);
+    }
+}

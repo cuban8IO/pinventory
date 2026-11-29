@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk.Web">
+<Project Sdk="Microsoft.NET.Sdk.Web">
 
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
@@ -6,9 +6,21 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
     <UserSecretsId>598737c1-51ff-4892-9665-3ea0c6df2473</UserSecretsId>
+    <!-- Release-Builds setzen die Version per -p:Version=… (siehe .github/workflows). -->
+    <Version>1.0.0</Version>
+    <Product>Pinventory</Product>
+    <Authors>Niklas Fischbach</Authors>
+    <RepositoryUrl>https://github.com/cuban8IO/pinventory</RepositoryUrl>
   </PropertyGroup>
 
   <ItemGroup>
+    <AssemblyMetadata Include="BuildDate" Value="$([System.DateTime]::UtcNow.ToString('o'))" />
+    <!-- Changelog für die Einstellungsseite (Über Pinventory). -->
+    <EmbeddedResource Include="..\..\CHANGELOG.md" LogicalName="CHANGELOG.md" Condition="Exists('..\..\CHANGELOG.md')" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Markdig" Version="1.6.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
       <PrivateAssets>all</PrivateAssets>

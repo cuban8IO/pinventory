@@ -1,0 +1,288 @@
+@using Microsoft.AspNetCore.Hosting.Server
+@using Microsoft.AspNetCore.Hosting.Server.Features
+@inject CertificateService Certificates
+@inject UserSettings Settings
+@inject IServer Server
+@inject IHostApplicationLifetime Lifetime
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<MudGrid Spacing="4">
+    <MudItem xs="12" md="6">
+        <MudText Typo="Typo.h6" Class="mb-1">Aktuelles Zertifikat</MudText>
+        @if (current is null)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Class="mb-3">
+                Noch kein Zertifikat hinterlegt. Erzeuge rechts ein selbst signiertes oder lade ein vorhandenes hoch.
+            </MudAlert>
+        }
+        else
+        {
+            <MudPaper Outlined="true" Class="pa-3 mb-3">
+                <div class="d-flex align-center gap-2 mb-2 flex-wrap">
+                    <MudIcon Icon="@Icons.Material.Filled.VerifiedUser" Color="@(current.Expired ? Color.Error : Color.Success)" />
+                    <MudText Typo="Typo.subtitle1"><b>@current.Subject</b></MudText>
+                    @if (current.SelfSigned)
+                    {
+                        <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">selbst signiert</MudChip>
+                    }
+                    @if (current.Expired)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error">abgelaufen</MudChip>
+                    }
+                    else if (current.ExpiresSoon)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning">läuft bald ab</MudChip>
+                    }
+                </div>
+                <MudSimpleTable Dense="true" Elevation="0" Class="settings-table">
+                    <tbody>
+                        <tr><td>Gültig</td><td>@current.NotBefore.ToString("d") – @current.NotAfter.ToString("d")</td></tr>
+                        <tr><td>Namen</td><td>@(current.Names.Count == 0 ? "–" : string.Join(", ", current.Names))</td></tr>
+                        @if (!current.SelfSigned)
+                        {
+                            <tr><td>Aussteller</td><td>@current.Issuer</td></tr>
+                        }
+                        <tr><td>Fingerabdruck</td><td><code class="thumbprint">@current.Thumbprint</code></td></tr>
+                    </tbody>
+                </MudSimpleTable>
+                <div class="d-flex gap-2 mt-2">
+                    <MudButton Href="api/certificate.crt" Target="_blank" Size="Size.Small" Variant="Variant.Outlined" Color="Color.Primary"
+                               StartIcon="@Icons.Material.Filled.Download">Zertifikat (.crt) herunterladen</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="RemoveAsync">
+                        Entfernen
+                    </MudButton>
+                </div>
+                @if (current.SelfSigned)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+                        Browser warnen bei selbst signierten Zertifikaten. Installiere die .crt-Datei auf Handy bzw. PC als vertrauenswürdig,
+                        dann verschwindet die Warnung.
+                    </MudText>
+                }
+            </MudPaper>
+        }
+
+        <MudText Typo="Typo.h6" Class="mb-1 mt-4">HTTPS</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+            HTTPS läuft zusätzlich zu HTTP auf einem eigenen Port. Änderungen gelten nach einem Neustart der App.
+        </MudText>
+        <MudSwitch T="bool" @bind-Value="httpsEnabled" Label="HTTPS aktivieren" Color="Color.Primary" Disabled="@(current is null)" />
+        <MudNumericField T="int" @bind-Value="httpsPort" Label="HTTPS-Port" Variant="Variant.Outlined" Margin="Margin.Dense" Min="1" Max="65535"
+                         Disabled="@(current is null || !httpsEnabled)" Style="max-width: 10rem" Class="mt-2" />
+        <div class="d-flex flex-wrap gap-2 mt-3">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveHttps" Disabled="@(current is null)">
+                Speichern
+            </MudButton>
+            @if (restartNeeded)
+            {
+                <MudButton Variant="Variant.Outlined" Color="Color.Warning" StartIcon="@Icons.Material.Filled.RestartAlt" OnClick="RestartAsync">
+                    App neu starten
+                </MudButton>
+            }
+        </div>
+
+        <MudText Typo="Typo.subtitle2" Class="mt-4 mb-1">Die App lauscht gerade auf</MudText>
+        @foreach (var address in addresses)
+        {
+            <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined"
+                     Icon="@(address.StartsWith("https") ? Icons.Material.Filled.Lock : Icons.Material.Filled.LockOpen)">@address</MudChip>
+        }
+    </MudItem>
+
+    <MudItem xs="12" md="6">
+        <MudText Typo="Typo.h6" Class="mb-1">Selbst signiertes Zertifikat erzeugen</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+            Für den Betrieb im Heimnetz. Trage alle Namen und IP-Adressen ein, unter denen du die App aufrufst.
+        </MudText>
+        <MudTextField @bind-Value="names" Label="Namen und IP-Adressen (durch Komma getrennt)" Variant="Variant.Outlined" Lines="2" />
+        <MudSelect T="int" @bind-Value="years" Label="Gültigkeit" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mt-2" Style="max-width: 12rem">
+            <MudSelectItem T="int" Value="1">1 Jahr</MudSelectItem>
+            <MudSelectItem T="int" Value="2">2 Jahre</MudSelectItem>
+            <MudSelectItem T="int" Value="5">5 Jahre</MudSelectItem>
+            <MudSelectItem T="int" Value="10">10 Jahre</MudSelectItem>
+        </MudSelect>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.AutoAwesome" OnClick="CreateAsync" Class="mt-3">
+            Erzeugen
+        </MudButton>
+
+        <MudDivider Class="my-5" />
+
+        <MudText Typo="Typo.h6" Class="mb-1">Eigenes Zertifikat hochladen</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+            Als PFX-/P12-Datei mit privatem Schlüssel – oder als PEM-Paar, z.B. <code>fullchain.pem</code> und <code>privkey.pem</code> von Let's Encrypt.
+        </MudText>
+        <MudToggleGroup T="string" @bind-Value="uploadKind" Color="Color.Primary" Size="Size.Small" Class="mb-3" Outlined="true">
+            <MudToggleItem Value="@("pfx")" Text="PFX / P12" />
+            <MudToggleItem Value="@("pem")" Text="PEM (Zertifikat + Schlüssel)" />
+        </MudToggleGroup>
+
+        @if (uploadKind == "pfx")
+        {
+            <div class="d-flex align-center gap-2 flex-wrap">
+                <MudFileUpload T="IBrowserFile" Accept=".pfx,.p12" FilesChanged="f => pfxFile = f">
+                    <CustomContent>
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="@context.OpenFilePickerAsync">
+                            PFX-Datei wählen
+                        </MudButton>
+                    </CustomContent>
+                    <SelectedTemplate></SelectedTemplate>
+                </MudFileUpload>
+                <MudText Typo="Typo.body2">@(pfxFile?.Name ?? "keine Datei gewählt")</MudText>
+            </div>
+            <MudTextField @bind-Value="pfxPassword" Label="Passwort der PFX-Datei" Variant="Variant.Outlined" InputType="InputType.Password"
+                          Class="mt-2" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Upload" OnClick="ImportPfxAsync"
+                       Disabled="@(pfxFile is null)" Class="mt-3">Übernehmen</MudButton>
+        }
+        else
+        {
+            <div class="d-flex align-center gap-2 flex-wrap mb-2">
+                <MudFileUpload T="IBrowserFile" Accept=".pem,.crt,.cer" FilesChanged="f => pemCert = f">
+                    <CustomContent>
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="@context.OpenFilePickerAsync">
+                            Zertifikat wählen
+                        </MudButton>
+                    </CustomContent>
+                    <SelectedTemplate></SelectedTemplate>
+                </MudFileUpload>
+                <MudText Typo="Typo.body2">@(pemCert?.Name ?? "keine Datei gewählt")</MudText>
+            </div>
+            <div class="d-flex align-center gap-2 flex-wrap">
+                <MudFileUpload T="IBrowserFile" Accept=".pem,.key" FilesChanged="f => pemKey = f">
+                    <CustomContent>
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Key" OnClick="@context.OpenFilePickerAsync">
+                            Privaten Schlüssel wählen
+                        </MudButton>
+                    </CustomContent>
+                    <SelectedTemplate></SelectedTemplate>
+                </MudFileUpload>
+                <MudText Typo="Typo.body2">@(pemKey?.Name ?? "keine Datei gewählt")</MudText>
+            </div>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Upload" OnClick="ImportPemAsync"
+                       Disabled="@(pemCert is null || pemKey is null)" Class="mt-3">Übernehmen</MudButton>
+        }
+    </MudItem>
+</MudGrid>
+
+@code {
+    private const long MaxUpload = 1024 * 1024;
+
+    private CertificateInfo? current;
+    private bool httpsEnabled;
+    private int httpsPort;
+    private bool restartNeeded;
+    private List<string> addresses = [];
+    private string names = "";
+    private int years = 5;
+    private string uploadKind = "pfx";
+    private IBrowserFile? pfxFile;
+    private string? pfxPassword;
+    private IBrowserFile? pemCert;
+    private IBrowserFile? pemKey;
+
+    protected override void OnInitialized()
+    {
+        current = Certificates.Current();
+        httpsEnabled = Certificates.HttpsEnabled;
+        httpsPort = Certificates.HttpsPort;
+        names = string.Join(", ", CertificateService.SuggestedNames());
+        addresses = Server.Features.Get<IServerAddressesFeature>()?.Addresses.ToList() ?? [];
+    }
+
+    private void CreateAsync()
+    {
+        try
+        {
+            current = Certificates.CreateSelfSigned(names.Split(',', ';', ' ', '\n'), years);
+            restartNeeded = httpsEnabled;
+            Snackbar.Add("Zertifikat erzeugt.", Severity.Success);
+        }
+        catch (ArgumentException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+        }
+    }
+
+    private async Task ImportPfxAsync()
+    {
+        if (pfxFile is null) return;
+        try
+        {
+            current = Certificates.ImportPfx(await ReadAsync(pfxFile), pfxPassword);
+            pfxFile = null;
+            pfxPassword = null;
+            restartNeeded = httpsEnabled;
+            Snackbar.Add("Zertifikat übernommen.", Severity.Success);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private async Task ImportPemAsync()
+    {
+        if (pemCert is null || pemKey is null) return;
+        try
+        {
+            var cert = System.Text.Encoding.UTF8.GetString(await ReadAsync(pemCert));
+            var key = System.Text.Encoding.UTF8.GetString(await ReadAsync(pemKey));
+            current = Certificates.ImportPem(cert, key);
+            pemCert = pemKey = null;
+            restartNeeded = httpsEnabled;
+            Snackbar.Add("Zertifikat übernommen.", Severity.Success);
+        }
+        catch (InvalidOperationException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Error);
+        }
+    }
+
+    private static async Task<byte[]> ReadAsync(IBrowserFile file)
+    {
+        await using var stream = file.OpenReadStream(MaxUpload);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        return buffer.ToArray();
+    }
+
+    private void SaveHttps()
+    {
+        Settings.Set(new Dictionary<string, object?>
+        {
+            [UserSettings.HttpsEnabled] = httpsEnabled,
+            [UserSettings.HttpsPort] = httpsPort,
+        });
+        var active = addresses.Any(a => a.StartsWith("https", StringComparison.OrdinalIgnoreCase));
+        restartNeeded = httpsEnabled != active || (httpsEnabled && !addresses.Any(a => a.EndsWith($":{httpsPort}")));
+        Snackbar.Add(restartNeeded ? "Gespeichert – gilt nach einem Neustart der App." : "Gespeichert.", Severity.Success);
+    }
+
+    private async Task RemoveAsync()
+    {
+        var ok = await Dialogs.ShowMessageBoxAsync("Zertifikat entfernen",
+            "Das Zertifikat wird gelöscht und HTTPS ausgeschaltet. Fortfahren?", yesText: "Entfernen", cancelText: "Abbrechen");
+        if (ok != true) return;
+        Certificates.Remove();
+        current = null;
+        restartNeeded = addresses.Any(a => a.StartsWith("https", StringComparison.OrdinalIgnoreCase));
+        httpsEnabled = false;
+        Snackbar.Add("Zertifikat entfernt.", Severity.Info);
+    }
+
+    private async Task RestartAsync()
+    {
+        var ok = await Dialogs.ShowMessageBoxAsync("App neu starten",
+            (MarkupString)"Die App wird beendet. In Docker und im LXC-Container startet sie automatisch neu.<br/>" +
+            "Hast du sie selbst gestartet (z.B. mit <code>dotnet run</code>), musst du sie danach wieder starten.",
+            yesText: "Neu starten", cancelText: "Abbrechen");
+        if (ok != true) return;
+        Snackbar.Add("Die App startet neu …", Severity.Info);
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay(800);
+            Lifetime.StopApplication();
+        });
+    }
+}
