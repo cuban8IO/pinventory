@@ -10,6 +10,7 @@ Kleine Lagerverwaltung für Elektronik-Bauteile – Blazor Web-App (.NET 10) mit
 - **Mouser-Suche**: Teilenummer tippen, `F2` – Kategorie, Wert, Eigenschaften, Bauform, Hersteller, Datenblatt sowie Preise, Bestand und Lieferzeit werden übernommen; **Preisverlauf** und nächtliche Aktualisierung (siehe unten)
 - **Bauteile mit mehreren Bauformen**: ein Bauteil (z.B. *74HC165*) hat Ausführungen je Bauform (DIP-16, SOIC-16 …) mit Hersteller, Teilenummer, Mouser-Nr., Datenblatt und Mindestbestand – und Bestand an beliebig vielen Lagerorten (siehe unten)
 - **Dubletten-Warnung** schon beim Tippen: gleiches Bauteil in gleicher Bauform wird nicht doppelt angelegt, sondern nachgefüllt
+- **Projekte** mit Stückliste, Abgleich gegen das Lager, Fehlteilliste (CSV), Kommissionieren ins Projektlager und Verbrauchsbuchung (siehe unten)
 - **Kategorien** beliebig verschachtelt
 - **Regale mit Ebenen und Boxen** und Lagernummern wie `1-02-03` – mit **Regalansicht**, **QR-Etiketten** fürs Handy, **Umbuchen** und **Buchungsprotokoll** (siehe unten)
 - **Schnellsuche** über alle Felder – mehrere Wörter werden kombiniert (`10k 0805`)
@@ -64,6 +65,19 @@ Haupt- und Projektlager trennt man einfach über die Regalnummer (z.B. Regal 1�
 - **Etiketten**: QR-Code + Lagernummer + Lage (+ Inhalt) für jede Box, direkt druckbar (70 × 30 mm).
   Der QR-Code öffnet auf dem Handy die Box-Seite.
 - **Buchungen**: jeder Zugang, jede Entnahme und Umbuchung wird protokolliert – filterbar nach Lagerort, Art und Bauteil.
+
+## Projekte
+
+Unter **Projekte** beschreibt ein Projekt z.B. eine Platine mit ihrer **Stückliste**:
+
+- Positionen verweisen auf ein Bauteil aus dem Lager (optional eine bestimmte Bauform) oder sind **freie Positionen**
+  für Teile, die es noch nicht gibt (Bezeichnung, Hersteller, Teilenummer, Mouser-Nr.).
+- **Anzahl Platinen** multipliziert den Bedarf. Je Position: Bedarf, Lagerbestand, Menge im Projektlager und Status
+  (*kommissioniert*, *im Lager*, *fehlen n*, *beschaffen*) – dazu eine Materialkosten-Schätzung aus den Mouser-Preisen.
+- **Kommissionieren** bucht die benötigten Mengen aus dem übrigen Lager in das **Projektlager** (z.B. Regal 9) um.
+- **Verbrauch buchen** bucht den Bedarf nach dem Aufbau als Entnahme aus (zuerst aus dem Projektlager).
+- **Fehlteile (CSV)** exportiert die fehlenden Mengen mit Mouser-Nummer, Teilenummer und Menge (Mindestmenge
+  berücksichtigt) – direkt für den BOM-Import im Mouser-Warenkorb.
 
 ## Kategorie-Eigenschaften
 

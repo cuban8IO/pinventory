@@ -1,0 +1,188 @@
+@* Position einer Projekt-Stückliste: Bauteil aus dem Lager (optional bestimmte Ausführung) oder freie Position. *@
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+@inject ISnackbar Snackbar
+
+<MudDialog>
+    <TitleContent>
+        <MudText Typo="Typo.h6">@(IsNew ? "Position hinzufügen" : "Position bearbeiten")</MudText>
+    </TitleContent>
+    <DialogContent>
+        <MudGrid Spacing="2">
+            <MudItem xs="12" sm="8">
+                <MudAutocomplete T="int?" @ref="partField" Value="model.PartId" ValueChanged="OnPartChanged" Label="Bauteil aus dem Lager"
+                                 SearchFunc="SearchParts" ToStringFunc="PartTitle" Clearable="true" ResetValueOnEmptyText="true"
+                                 SelectValueOnTab="true" OpenOnFocus="false" MaxItems="50" Variant="Variant.Outlined" Dense="true"
+                                 Placeholder="Name, Wert oder Teilenummer" HelperText="leer lassen für eine freie Position (Teil noch nicht im Lager)" />
+            </MudItem>
+            <MudItem xs="12" sm="4">
+                <MudSelect T="int?" @bind-Value="model.PartVariantId" Label="Ausführung" Variant="Variant.Outlined" Dense="true"
+                           Disabled="@(model.PartId is null)" ToStringFunc="VariantTitle">
+                    <MudSelectItem T="int?" Value="null">beliebige Bauform</MudSelectItem>
+                    @foreach (var v in Variants)
+                    {
+                        <MudSelectItem T="int?" Value="v.Id">@VariantTitle(v.Id)</MudSelectItem>
+                    }
+                </MudSelect>
+            </MudItem>
+
+            @if (model.PartId is null)
+            {
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="model.Name" Label="Bezeichnung" Placeholder="z.B. Widerstand, NE555" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudTextField @bind-Value="model.Value" Label="Wert" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudTextField @bind-Value="model.Footprint" Label="Bauform" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudTextField @bind-Value="model.Manufacturer" Label="Hersteller" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudTextField @bind-Value="model.PartNumber" Label="Teilenummer (MPN)" Variant="Variant.Outlined" />
+                </MudItem>
+                <MudItem xs="12" sm="4">
+                    <MudTextField @bind-Value="model.MouserPartNumber" Label="Mouser-Nr." Variant="Variant.Outlined" />
+                </MudItem>
+            }
+
+            <MudItem xs="4" sm="3">
+                <MudNumericField T="int" @bind-Value="model.Quantity" Label="Menge je Platine" Min="0" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="8" sm="9">
+                <MudTextField @bind-Value="model.References" Label="Referenzen" Placeholder="z.B. R1, R2, R7" Variant="Variant.Outlined" />
+            </MudItem>
+            <MudItem xs="12">
+                <MudTextField @bind-Value="model.Note" Label="Notiz" Variant="Variant.Outlined" Margin="Margin.Dense" />
+            </MudItem>
+        </MudGrid>
+    </DialogContent>
+    <DialogActions>
+        @if (!IsNew)
+        {
+            <MudButton Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">Entfernen</MudButton>
+            <MudSpacer />
+        }
+        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Speichern</MudButton>
+    </DialogActions>
+</MudDialog>
+
+@code {
+    [CascadingParameter] private IMudDialogInstance Dialog { get; set; } = default!;
+
+    [Parameter] public int ProjectId { get; set; }
+    [Parameter] public int? ItemId { get; set; }
+    [Parameter] public IReadOnlyList<Part> Parts { get; set; } = [];
+    [Parameter] public IReadOnlyDictionary<int, string> Packages { get; set; } = new Dictionary<int, string>();
+
+    private bool IsNew => ItemId is null;
+    private ProjectItem model = new();
+    private MudAutocomplete<int?> partField = default!;
+
+    private IEnumerable<PartVariant> Variants => Parts.FirstOrDefault(p => p.Id == model.PartId)?.Variants ?? [];
+
+    public static async Task<bool> ShowAsync(IDialogService dialogs, int projectId, int? itemId, IReadOnlyList<Part> parts,
+        IReadOnlyDictionary<int, string> packages)
+    {
+        var parameters = new DialogParameters<ProjectItemDialog>
+        {
+            { x => x.ProjectId, projectId },
+            { x => x.ItemId, itemId },
+            { x => x.Parts, parts },
+            { x => x.Packages, packages },
+        };
+        var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true, DefaultFocus = DefaultFocus.None };
+        var dialog = await dialogs.ShowAsync<ProjectItemDialog>(itemId is null ? "Position hinzufügen" : "Position bearbeiten", parameters, options);
+        var result = await dialog.Result;
+        return result is { Canceled: false };
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (ItemId is int id)
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            model = await db.ProjectItems.AsNoTracking().FirstOrDefaultAsync(i => i.Id == id) ?? new ProjectItem { ProjectId = ProjectId };
+        }
+        else
+        {
+            model = new ProjectItem { ProjectId = ProjectId };
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && IsNew) await partField.FocusAsync();
+    }
+
+    private string PartTitle(int? id) => Parts.FirstOrDefault(p => p.Id == id) is { } p ? Inventory.Title(p.Name, p.Value) : "";
+
+    private string VariantTitle(int? id)
+    {
+        if (id is null) return "beliebige Bauform";
+        var v = Variants.FirstOrDefault(x => x.Id == id);
+        return v is null ? "" : Inventory.Describe(v, v.PackageId is int pk ? Packages.GetValueOrDefault(pk) : null);
+    }
+
+    private Task<IEnumerable<int?>> SearchParts(string? text, CancellationToken _)
+    {
+        var terms = (text ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return Task.FromResult(Parts
+            .Where(p =>
+            {
+                var haystack = $"{p.Name} {p.Value} " + string.Join(' ', p.Variants.Select(v =>
+                    $"{v.PartNumber} {v.Manufacturer} {(v.PackageId is int pk ? Packages.GetValueOrDefault(pk) : null)}"));
+                return terms.All(t => haystack.Contains(t, StringComparison.CurrentCultureIgnoreCase));
+            })
+            .OrderBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase).ThenBy(p => p.Value)
+            .Select(p => (int?)p.Id));
+    }
+
+    private void OnPartChanged(int? partId)
+    {
+        model.PartId = partId;
+        model.PartVariantId = Variants.Count() == 1 ? Variants.First().Id : null;
+    }
+
+    private static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+
+    private async Task SaveAsync()
+    {
+        if (model.PartId is null && Clean(model.Name) is null && Clean(model.PartNumber) is null)
+        {
+            Snackbar.Add("Bitte ein Bauteil wählen oder eine Bezeichnung bzw. Teilenummer angeben.", Severity.Warning);
+            return;
+        }
+        model.Name = Clean(model.Name);
+        model.Value = Clean(model.Value);
+        model.Footprint = Clean(model.Footprint);
+        model.Manufacturer = Clean(model.Manufacturer);
+        model.PartNumber = Clean(model.PartNumber);
+        model.MouserPartNumber = Clean(model.MouserPartNumber);
+        model.References = Clean(model.References);
+        model.Note = Clean(model.Note);
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        if (IsNew)
+        {
+            model.SortOrder = (await db.ProjectItems.Where(i => i.ProjectId == ProjectId).MaxAsync(i => (int?)i.SortOrder) ?? 0) + 1;
+            db.ProjectItems.Add(model);
+        }
+        else
+        {
+            db.ProjectItems.Update(model);
+        }
+        await db.SaveChangesAsync();
+        await db.Projects.Where(p => p.Id == ProjectId).ExecuteUpdateAsync(s => s.SetProperty(p => p.UpdatedAt, DateTime.UtcNow));
+        Dialog.Close(DialogResult.Ok(true));
+    }
+
+    private async Task DeleteAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await db.ProjectItems.Where(i => i.Id == model.Id).ExecuteDeleteAsync();
+        Dialog.Close(DialogResult.Ok(true));
+    }
+}

@@ -511,6 +511,111 @@ namespace Pinventory.Data.Migrations
                     b.ToTable("PriceSnapshots");
                 });
 
+            modelBuilder.Entity("Pinventory.Data.Project", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BuildQuantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("StorageLocationId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StorageLocationId");
+
+                    b.ToTable("Projects");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.ProjectItem", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Footprint")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LcscPartNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Manufacturer")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("MouserPartNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .HasMaxLength(200)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PartId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PartNumber")
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("PartVariantId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("ProjectId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("Quantity")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("References")
+                        .HasMaxLength(2000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Value")
+                        .HasMaxLength(50)
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PartId");
+
+                    b.HasIndex("PartVariantId");
+
+                    b.HasIndex("ProjectId", "SortOrder");
+
+                    b.ToTable("ProjectItems");
+                });
+
             modelBuilder.Entity("Pinventory.Data.StockItem", b =>
                 {
                     b.Property<int>("Id")
@@ -784,6 +889,41 @@ namespace Pinventory.Data.Migrations
                     b.Navigation("PartVariant");
                 });
 
+            modelBuilder.Entity("Pinventory.Data.Project", b =>
+                {
+                    b.HasOne("Pinventory.Data.StorageLocation", "StorageLocation")
+                        .WithMany()
+                        .HasForeignKey("StorageLocationId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.Navigation("StorageLocation");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.ProjectItem", b =>
+                {
+                    b.HasOne("Pinventory.Data.Part", "Part")
+                        .WithMany()
+                        .HasForeignKey("PartId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Pinventory.Data.PartVariant", "PartVariant")
+                        .WithMany()
+                        .HasForeignKey("PartVariantId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("Pinventory.Data.Project", "Project")
+                        .WithMany("Items")
+                        .HasForeignKey("ProjectId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Part");
+
+                    b.Navigation("PartVariant");
+
+                    b.Navigation("Project");
+                });
+
             modelBuilder.Entity("Pinventory.Data.StockItem", b =>
                 {
                     b.HasOne("Pinventory.Data.PartVariant", "PartVariant")
@@ -866,6 +1006,11 @@ namespace Pinventory.Data.Migrations
             modelBuilder.Entity("Pinventory.Data.PartVariant", b =>
                 {
                     b.Navigation("Stock");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.Project", b =>
+                {
+                    b.Navigation("Items");
                 });
 
             modelBuilder.Entity("Pinventory.Data.StorageLocation", b =>

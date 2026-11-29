@@ -10,6 +10,8 @@ public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) 
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<PriceSnapshot> PriceSnapshots => Set<PriceSnapshot>();
     public DbSet<CategoryMapping> CategoryMappings => Set<CategoryMapping>();
+    public DbSet<Project> Projects => Set<Project>();
+    public DbSet<ProjectItem> ProjectItems => Set<ProjectItem>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<StorageLocation> StorageLocations => Set<StorageLocation>();
     public DbSet<Package> Packages => Set<Package>();
@@ -112,6 +114,23 @@ public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) 
                 .HasForeignKey(m => m.CategoryId).OnDelete(DeleteBehavior.Cascade);
             e.Property(m => m.MouserCategory).UseCollation("NOCASE");
             e.HasIndex(m => m.MouserCategory).IsUnique();
+        });
+
+        modelBuilder.Entity<Project>(e =>
+        {
+            e.HasOne(p => p.StorageLocation).WithMany()
+                .HasForeignKey(p => p.StorageLocationId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<ProjectItem>(e =>
+        {
+            e.HasOne(i => i.Project).WithMany(p => p.Items)
+                .HasForeignKey(i => i.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            e.HasOne(i => i.Part).WithMany()
+                .HasForeignKey(i => i.PartId).OnDelete(DeleteBehavior.SetNull);
+            e.HasOne(i => i.PartVariant).WithMany()
+                .HasForeignKey(i => i.PartVariantId).OnDelete(DeleteBehavior.SetNull);
+            e.HasIndex(i => new { i.ProjectId, i.SortOrder });
         });
 
         modelBuilder.Entity<Category>().HasData(SeedCategories());
