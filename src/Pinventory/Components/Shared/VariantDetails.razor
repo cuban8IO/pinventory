@@ -34,12 +34,12 @@
                 @if (info.InStock is int stock)
                 {
                     <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="@(stock > 0 ? Color.Success : Color.Warning)">
-                        Mouser-Lager: @stock.ToString("N0", German)
+                        @L("Mouser-Lager: {0:N0}", stock)
                     </MudChip>
                 }
                 @if (!string.IsNullOrEmpty(info.LeadTime))
                 {
-                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">Lieferzeit @Localize(info.LeadTime)</MudChip>
+                    <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L("Lieferzeit {0}", Localize(info.LeadTime))</MudChip>
                 }
                 @if (!string.IsNullOrEmpty(info.RohsStatus))
                 {
@@ -51,9 +51,9 @@
             <MudSpacer />
             @if (!string.IsNullOrEmpty(Item.MouserPartNumber) && Mouser.IsConfigured)
             {
-                <MudTooltip Text="Preise, Bestand und Status neu von Mouser abrufen">
+                <MudTooltip Text="@L("Preise, Bestand und Status neu von Mouser abrufen")">
                     <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" OnClick="RefreshAsync" Disabled="refreshing">
-                        @(refreshing ? "Lädt …" : "Bei Mouser aktualisieren")
+                        @(refreshing ? L("Lädt …") : L("Bei Mouser aktualisieren"))
                     </MudButton>
                 </MudTooltip>
             }
@@ -61,16 +61,16 @@
 
         @* ---- Angaben ---- *@
         <dl class="variant-facts">
-            @Fact("Mouser-Nr.", Item.MouserPartNumber)
-            @Fact("Mouser-Kategorie", info?.Category)
-            @Fact("Mindestmenge", info?.MinOrderQuantity is int min ? $"{min} (Vielfaches {info.OrderMultiple ?? 1})" : null)
-            @Fact("Verpackung", info?.Packaging is { } pack ? (info.StandardPackQuantity is int spq ? $"{pack} à {spq} Stk." : pack) : null)
-            @Fact("Bestellt bei Mouser", info?.OnOrder)
-            @Fact("Nachfolger", info?.SuggestedReplacement)
-            @Fact("Gewicht", info?.UnitWeightKg is decimal w ? $"{(w * 1000).ToString("0.###", German)} g" : null)
-            @Fact("Ursprungsland", info?.CountryOfOrigin)
-            @Fact("Zolltarif / Export", info?.Compliance)
-            @Fact("Stand", info?.CheckedAt is DateTime at ? at.ToLocalTime().ToString("g") : null)
+            @Fact(L("Mouser-Nr."), Item.MouserPartNumber)
+            @Fact(L("Mouser-Kategorie"), info?.Category)
+            @Fact(L("Mindestmenge"), info?.MinOrderQuantity is int min ? L("{0} (Vielfaches {1})", min, info.OrderMultiple ?? 1) : null)
+            @Fact(L("Verpackung"), info?.Packaging is { } pack ? (info.StandardPackQuantity is int spq ? L("{0} à {1} Stk.", pack, spq) : pack) : null)
+            @Fact(L("Bestellt bei Mouser"), info?.OnOrder)
+            @Fact(L("Nachfolger"), info?.SuggestedReplacement)
+            @Fact(L("Gewicht"), info?.UnitWeightKg is decimal w ? (w * 1000).ToString("0.###") + " g" : null)
+            @Fact(L("Ursprungsland"), info?.CountryOfOrigin)
+            @Fact(L("Zolltarif / Export"), info?.Compliance)
+            @Fact(L("Stand"), info?.CheckedAt is DateTime at ? at.ToLocalTime().ToString("g") : null)
         </dl>
 
         @* ---- Links & Datenblatt ---- *@
@@ -78,23 +78,23 @@
             @if (Item.DatasheetFile is { } local)
             {
                 <MudButton Href="@FileStore.Url(local)" Target="_blank" Size="Size.Small" Variant="Variant.Filled" Color="Color.Primary"
-                           StartIcon="@Icons.Material.Filled.PictureAsPdf">Datenblatt (lokal)</MudButton>
+                           StartIcon="@Icons.Material.Filled.PictureAsPdf">@L("Datenblatt (lokal)")</MudButton>
             }
             @if (!string.IsNullOrEmpty(Item.DatasheetUrl))
             {
                 <MudButton Href="@Item.DatasheetUrl" Target="_blank" Size="Size.Small" Variant="Variant.Outlined"
-                           StartIcon="@Icons.Material.Filled.Description">Datenblatt online</MudButton>
+                           StartIcon="@Icons.Material.Filled.Description">@L("Datenblatt online")</MudButton>
             }
             @if (info?.ProductUrl is { } url)
             {
                 <MudButton Href="@url" Target="_blank" Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.OpenInNew">
-                    Bei Mouser
+                    @L("Bei Mouser")
                 </MudButton>
             }
             <MudFileUpload T="IBrowserFile" Accept=".pdf" FilesChanged="UploadAsync">
                 <CustomContent>
                     <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.UploadFile" OnClick="@context.OpenFilePickerAsync">
-                        @(Item.DatasheetFile is null ? "Datenblatt hochladen" : "Datenblatt ersetzen")
+                        @(Item.DatasheetFile is null ? L("Datenblatt hochladen") : L("Datenblatt ersetzen"))
                     </MudButton>
                 </CustomContent>
                 <SelectedTemplate></SelectedTemplate>
@@ -108,22 +108,22 @@
 {
     <MudGrid Spacing="3" Class="mt-2">
         <MudItem xs="12" md="4">
-            <MudText Typo="Typo.subtitle2" Class="mb-1">Preisstaffel</MudText>
+            <MudText Typo="Typo.subtitle2" Class="mb-1">@L("Preisstaffel")</MudText>
             <MudSimpleTable Dense="true" Elevation="0" Outlined="true">
-                <thead><tr><th>ab Stück</th><th style="text-align: right">Preis</th></tr></thead>
+                <thead><tr><th>@L("ab Stück")</th><th style="text-align: right">@L("Preis")</th></tr></thead>
                 <tbody>
                     @foreach (var p in latest)
                     {
                         <tr>
-                            <td>@p.BreakQuantity.ToString("N0", German)</td>
-                            <td style="text-align: right; font-variant-numeric: tabular-nums">@p.Price.ToString(p.Price < 1 ? "0.000" : "0.00", German) €</td>
+                            <td>@p.BreakQuantity.ToString("N0")</td>
+                            <td style="text-align: right; font-variant-numeric: tabular-nums">@p.Price.ToString(p.Price < 1 ? "0.000" : "0.00") €</td>
                         </tr>
                     }
                 </tbody>
             </MudSimpleTable>
         </MudItem>
         <MudItem xs="12" md="8">
-            <MudText Typo="Typo.subtitle2" Class="mb-1">Preisverlauf</MudText>
+            <MudText Typo="Typo.subtitle2" Class="mb-1">@L("Preisverlauf")</MudText>
             <PriceChart Snapshots="snapshots" Currency="@info?.Currency" />
         </MudItem>
     </MudGrid>
@@ -131,7 +131,7 @@
 else if (string.IsNullOrEmpty(Item.MouserPartNumber))
 {
     <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
-        Keine Mouser-Bestellnummer hinterlegt – über „Ausführung bearbeiten“ und F2 lässt sie sich nachschlagen.
+        @L("Keine Mouser-Bestellnummer hinterlegt – über „Ausführung bearbeiten“ und F2 lässt sie sich nachschlagen.")
     </MudText>
 }
 
@@ -139,7 +139,6 @@ else if (string.IsNullOrEmpty(Item.MouserPartNumber))
     [Parameter, EditorRequired] public PartVariant Item { get; set; } = default!;
     [Parameter] public EventCallback Changed { get; set; }
 
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
     private MouserInfo? info;
     private List<PriceSnapshot> snapshots = [];
     private List<PriceSnapshot> latest = [];
@@ -164,15 +163,15 @@ else if (string.IsNullOrEmpty(Item.MouserPartNumber))
     };
 
     /// <summary>"182 Days" → "182 Tage".</summary>
-    private static string Localize(string text) => text.Replace("Days", "Tage").Replace("Day", "Tag").Replace("Weeks", "Wochen").Replace("Week", "Woche");
+    private static string Localize(string text) => !IsGerman ? text : text.Replace("Days", "Tage").Replace("Day", "Tag").Replace("Weeks", "Wochen").Replace("Week", "Woche");
 
     private async Task RefreshAsync()
     {
         refreshing = true;
         try
         {
-            if (await Import.RefreshAsync(Item.Id)) Snackbar.Add("Mouser-Daten aktualisiert.", Severity.Success);
-            else Snackbar.Add("Bei Mouser nichts gefunden.", Severity.Warning);
+            if (await Import.RefreshAsync(Item.Id)) Snackbar.Add(L("Mouser-Daten aktualisiert."), Severity.Success);
+            else Snackbar.Add(L("Bei Mouser nichts gefunden."), Severity.Warning);
             await Changed.InvokeAsync();
         }
         finally
@@ -186,7 +185,7 @@ else if (string.IsNullOrEmpty(Item.MouserPartNumber))
         if (file is null) return;
         if (!file.Name.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase))
         {
-            Snackbar.Add("Bitte eine PDF-Datei wählen.", Severity.Warning);
+            Snackbar.Add(L("Bitte eine PDF-Datei wählen."), Severity.Warning);
             return;
         }
         await using var stream = file.OpenReadStream(maxAllowedSize: 25 * 1024 * 1024);
@@ -198,7 +197,7 @@ else if (string.IsNullOrEmpty(Item.MouserPartNumber))
         await using var db = await DbFactory.CreateDbContextAsync();
         await db.PartVariants.Where(v => v.Id == Item.Id).ExecuteUpdateAsync(s => s.SetProperty(v => v.DatasheetFile, path));
         Item.DatasheetFile = path;
-        Snackbar.Add("Datenblatt gespeichert.", Severity.Success);
+        Snackbar.Add(L("Datenblatt gespeichert."), Severity.Success);
         await Changed.InvokeAsync();
     }
 }

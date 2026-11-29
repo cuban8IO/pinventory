@@ -3,41 +3,41 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
-<PageTitle>Bauformen · Pinventory</PageTitle>
+<PageTitle>@L("Bauformen · Pinventory")</PageTitle>
 
-<MudText Typo="Typo.h4" Class="mb-1">Bauformen</MudText>
+<MudText Typo="Typo.h4" Class="mb-1">@L("Bauformen")</MudText>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
-    Gehäuse und Baugrößen, die beim Einlagern zur Auswahl stehen. Die gängigen Standardbauformen sind bereits angelegt.
+    @L("Gehäuse und Baugrößen, die beim Einlagern zur Auswahl stehen. Die gängigen Standardbauformen sind bereits angelegt.")
 </MudText>
 
 @* ---- Neue Bauform ---- *@
 <MudPaper Outlined="true" Class="pa-3 mb-4">
     <MudGrid Spacing="2" Class="align-center">
         <MudItem xs="12" sm="6" md="2">
-            <MudTextField @bind-Value="newName" Label="Neue Bauform" Placeholder="z.B. SOT-23-8" Variant="Variant.Outlined"
+            <MudTextField @bind-Value="newName" Label="@L("Neue Bauform")" Placeholder="@L("z.B. SOT-23-8")" Variant="Variant.Outlined"
                           Margin="Margin.Dense" Immediate="true" OnKeyDown="OnNewKeyDown" />
         </MudItem>
         <MudItem xs="6" sm="3" md="2">
-            <MudSelect T="MountingType" @bind-Value="newMounting" Label="Bauart" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+            <MudSelect T="MountingType" @bind-Value="newMounting" ToStringFunc="@(m => EnumText(m))" Label="@L("Bauart")" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                 @foreach (var m in Enum.GetValues<MountingType>())
                 {
-                    <MudSelectItem T="MountingType" Value="m">@m</MudSelectItem>
+                    <MudSelectItem T="MountingType" Value="m">@EnumText(m)</MudSelectItem>
                 }
             </MudSelect>
         </MudItem>
         <MudItem xs="6" sm="3" md="2">
-            <MudAutocomplete T="string" @bind-Value="newGroup" Label="Gruppe" Placeholder="z.B. SOT"
+            <MudAutocomplete T="string" @bind-Value="newGroup" Label="@L("Gruppe")" Placeholder="@L("z.B. SOT")"
                              SearchFunc="SearchGroups" CoerceValue="true" CoerceText="false" MaxItems="null"
                              Variant="Variant.Outlined" Margin="Margin.Dense" />
         </MudItem>
         <MudItem xs="12" sm="9" md="4">
-            <MudTextField @bind-Value="newDescription" Label="Beschreibung / Maße" Placeholder="z.B. 2,9 × 1,6 mm"
+            <MudTextField @bind-Value="newDescription" Label="@L("Beschreibung / Maße")" Placeholder="@L("z.B. 2,9 × 1,6 mm")"
                           Variant="Variant.Outlined" Margin="Margin.Dense" OnKeyDown="OnNewKeyDown" Immediate="true" />
         </MudItem>
         <MudItem xs="12" sm="3" md="2">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Filled.Add"
                        Disabled="@string.IsNullOrWhiteSpace(newName)" OnClick="AddAsync">
-                Hinzufügen
+                @L("Hinzufügen")
             </MudButton>
         </MudItem>
     </MudGrid>
@@ -45,25 +45,25 @@
 
 @* ---- Filter ---- *@
 <div class="d-flex flex-wrap align-center gap-3 mb-3">
-    <MudTextField T="string" Value="search" ValueChanged="v => search = v ?? string.Empty" Immediate="true" Placeholder="Bauform suchen …"
+    <MudTextField T="string" Value="search" ValueChanged="v => search = v ?? string.Empty" Immediate="true" Placeholder="@L("Bauform suchen …")"
                   Adornment="Adornment.Start" AdornmentIcon="@Icons.Material.Filled.Search" Clearable="true"
                   Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 20rem" />
     <MudChipSet T="MountingType?" @bind-SelectedValue="mountingFilter" SelectionMode="SelectionMode.ToggleSelection" Size="Size.Small">
         @foreach (var m in Enum.GetValues<MountingType>())
         {
-            <MudChip T="MountingType?" Value="m" Variant="Variant.Outlined" Color="Color.Primary">@m</MudChip>
+            <MudChip T="MountingType?" Value="m" Variant="Variant.Outlined" Color="Color.Primary">@EnumText(m)</MudChip>
         }
     </MudChipSet>
     <MudSpacer />
-    <MudText Typo="Typo.body2" Class="mud-text-secondary">@Visible.Count() von @packages.Count Bauformen</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary">@L("{0} von {1} Bauformen", Visible.Count(), packages.Count)</MudText>
 </div>
 
 @* ---- Liste, gruppiert ---- *@
-@foreach (var group in Visible.GroupBy(p => (p.Mounting, p.Group ?? "Ohne Gruppe")))
+@foreach (var group in Visible.GroupBy(p => (p.Mounting, p.Group ?? L("Ohne Gruppe"))))
 {
     <MudText Typo="Typo.subtitle2" Class="mt-4 mb-1">
         <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Color="@(group.Key.Mounting == MountingType.SMD ? Color.Info : Color.Warning)">
-            @group.Key.Mounting
+            @EnumText(group.Key.Mounting)
         </MudChip>
         @group.Key.Item2
     </MudText>
@@ -76,22 +76,22 @@
                     <tr>
                         <td colspan="3">
                             <div class="d-flex flex-wrap gap-2">
-                                <MudTextField @bind-Value="editName" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 10rem" AutoFocus="true" />
-                                <MudSelect T="MountingType" @bind-Value="editMounting" Label="Bauart" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="width: 8rem">
+                                <MudTextField @bind-Value="editName" Label="@L("Name")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 10rem" AutoFocus="true" />
+                                <MudSelect T="MountingType" @bind-Value="editMounting" ToStringFunc="@(m => EnumText(m))" Label="@L("Bauart")" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="width: 8rem">
                                     @foreach (var m in Enum.GetValues<MountingType>())
                                     {
-                                        <MudSelectItem T="MountingType" Value="m">@m</MudSelectItem>
+                                        <MudSelectItem T="MountingType" Value="m">@EnumText(m)</MudSelectItem>
                                     }
                                 </MudSelect>
-                                <MudAutocomplete T="string" @bind-Value="editGroup" Label="Gruppe" SearchFunc="SearchGroups" CoerceValue="true"
+                                <MudAutocomplete T="string" @bind-Value="editGroup" Label="@L("Gruppe")" SearchFunc="SearchGroups" CoerceValue="true"
                                                  CoerceText="false" MaxItems="null" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 10rem" />
-                                <MudTextField @bind-Value="editDescription" Label="Beschreibung / Maße" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 16rem" />
-                                <MudNumericField T="int" @bind-Value="editSortOrder" Label="Reihenfolge" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 8rem" />
+                                <MudTextField @bind-Value="editDescription" Label="@L("Beschreibung / Maße")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 16rem" />
+                                <MudNumericField T="int" @bind-Value="editSortOrder" Label="@L("Reihenfolge")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 8rem" />
                             </div>
                         </td>
                         <td style="white-space: nowrap; width: 1%">
-                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" OnClick="SaveEditAsync" aria-label="Speichern" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="() => editId = null" aria-label="Abbrechen" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" OnClick="SaveEditAsync" aria-label="@L("Speichern")" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="() => editId = null" aria-label="@L("Abbrechen")" />
                         </td>
                     </tr>
                 }
@@ -110,10 +110,10 @@
                             }
                         </td>
                         <td style="white-space: nowrap; width: 1%">
-                            <MudTooltip Text="Bearbeiten">
+                            <MudTooltip Text="@L("Bearbeiten")">
                                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => StartEdit(p)" />
                             </MudTooltip>
-                            <MudTooltip Text="Löschen">
+                            <MudTooltip Text="@L("Löschen")">
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteAsync(p)" />
                             </MudTooltip>
                         </td>
@@ -188,7 +188,7 @@
         if (name is null) return;
         if (NameTaken(name, null))
         {
-            Snackbar.Add($"Die Bauform \"{name}\" gibt es schon.", Severity.Warning);
+            Snackbar.Add(L("Die Bauform \"{0}\" gibt es schon.", name), Severity.Warning);
             return;
         }
 
@@ -202,7 +202,7 @@
             Name = name, Mounting = newMounting, Group = group, Description = Clean(newDescription), SortOrder = sortOrder,
         });
         await db.SaveChangesAsync();
-        Snackbar.Add($"Bauform \"{name}\" angelegt.", Severity.Success);
+        Snackbar.Add(L("Bauform \"{0}\" angelegt.", name), Severity.Success);
         newName = null;
         newDescription = null;
         await LoadAsync();
@@ -223,12 +223,12 @@
         var name = Clean(editName);
         if (name is null)
         {
-            Snackbar.Add("Name darf nicht leer sein.", Severity.Warning);
+            Snackbar.Add(L("Name darf nicht leer sein."), Severity.Warning);
             return;
         }
         if (NameTaken(name, editId))
         {
-            Snackbar.Add($"Die Bauform \"{name}\" gibt es schon.", Severity.Warning);
+            Snackbar.Add(L("Die Bauform \"{0}\" gibt es schon.", name), Severity.Warning);
             return;
         }
 
@@ -251,14 +251,14 @@
     {
         var count = usage.GetValueOrDefault(p.Id);
         var message = count > 0
-            ? $"\"{p.Name}\" löschen? {count} Bauteil(e) verwenden diese Bauform und haben danach keine Bauform mehr."
-            : $"\"{p.Name}\" löschen?";
-        var confirmed = await Dialogs.ShowMessageBoxAsync("Bauform löschen", message, yesText: "Löschen", cancelText: "Abbrechen");
+            ? L("\"{0}\" löschen? {1} Bauteil(e) verwenden diese Bauform und haben danach keine Bauform mehr.", p.Name, count)
+            : L("\"{0}\" löschen?", p.Name);
+        var confirmed = await Dialogs.ShowMessageBoxAsync(L("Bauform löschen"), message, yesText: L("Löschen"), cancelText: L("Abbrechen"));
         if (confirmed != true) return;
 
         await using var db = await DbFactory.CreateDbContextAsync();
         await db.Packages.Where(x => x.Id == p.Id).ExecuteDeleteAsync();
-        Snackbar.Add($"\"{p.Name}\" gelöscht.", Severity.Info);
+        Snackbar.Add(L("\"{0}\" gelöscht.", p.Name), Severity.Info);
         await LoadAsync();
     }
 }

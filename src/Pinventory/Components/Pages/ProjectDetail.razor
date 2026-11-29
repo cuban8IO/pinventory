@@ -5,13 +5,13 @@
 @inject NavigationManager Nav
 @inject IJSRuntime JS
 
-<PageTitle>@(project?.Name ?? "Projekt") · Pinventory</PageTitle>
+<PageTitle>@(project?.Name ?? L("Projekt")) · Pinventory</PageTitle>
 
-<MudButton Href="projects" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" Class="mb-1">Projekte</MudButton>
+<MudButton Href="projects" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" Class="mb-1">@L("Projekte")</MudButton>
 
 @if (notFound)
 {
-    <MudAlert Severity="Severity.Warning">Dieses Projekt gibt es nicht (mehr).</MudAlert>
+    <MudAlert Severity="Severity.Warning">@L("Dieses Projekt gibt es nicht (mehr).")</MudAlert>
 }
 else if (project is null)
 {
@@ -21,75 +21,75 @@ else
 {
     <div class="d-flex align-center flex-wrap gap-2 mb-3">
         <MudText Typo="Typo.h4">@project.Name</MudText>
-        <MudChip T="string" Variant="Variant.Outlined" Color="Projects.StatusColor(project.Status)">@project.Status</MudChip>
+        <MudChip T="string" Variant="Variant.Outlined" Color="Projects.StatusColor(project.Status)">@EnumText(project.Status)</MudChip>
     </div>
 
     @* ---- Stammdaten ---- *@
     <MudPaper Outlined="true" Class="pa-4 mb-4">
         <MudGrid Spacing="2">
             <MudItem xs="12" md="5">
-                <MudTextField @bind-Value="edit.Name" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="edit.Name" Label="@L("Name")" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="6" md="2">
-                <MudSelect T="ProjectStatus" @bind-Value="edit.Status" Label="Status" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                <MudSelect T="ProjectStatus" @bind-Value="edit.Status" ToStringFunc="@(s => EnumText(s))" Label="@L("Status")" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                     @foreach (var s in Enum.GetValues<ProjectStatus>())
                     {
-                        <MudSelectItem T="ProjectStatus" Value="s">@s</MudSelectItem>
+                        <MudSelectItem T="ProjectStatus" Value="s">@EnumText(s)</MudSelectItem>
                     }
                 </MudSelect>
             </MudItem>
             <MudItem xs="6" md="2">
-                <MudNumericField T="int" @bind-Value="edit.BuildQuantity" Label="Anzahl Platinen" Min="1" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudNumericField T="int" @bind-Value="edit.BuildQuantity" Label="@L("Anzahl Platinen")" Min="1" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" md="3">
-                <LocationPicker Locations="locationEntries" @bind-Value="edit.StorageLocationId" Label="Projektlager" Margin="Margin.Dense"
-                                HelperText="Hierhin wird kommissioniert" />
+                <LocationPicker Locations="locationEntries" @bind-Value="edit.StorageLocationId" Label="@L("Projektlager")" Margin="Margin.Dense"
+                                HelperText="@L("Hierhin wird kommissioniert")" />
             </MudItem>
             <MudItem xs="12">
-                <MudTextField @bind-Value="edit.Description" Label="Beschreibung" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="edit.Description" Label="@L("Beschreibung")" Lines="2" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
             <MudItem xs="12" Class="d-flex flex-wrap gap-2">
-                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">Speichern</MudButton>
-                <MudButton Href="@($"projects/{project.Id}/bom")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile">BOM importieren</MudButton>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">@L("Speichern")</MudButton>
+                <MudButton Href="@($"projects/{project.Id}/bom")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.UploadFile">@L("BOM importieren")</MudButton>
                 <MudSpacer />
-                <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">Projekt löschen</MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">@L("Projekt löschen")</MudButton>
             </MudItem>
         </MudGrid>
     </MudPaper>
 
     @* ---- Übersicht ---- *@
     <div class="d-flex flex-wrap gap-2 align-center mb-2">
-        <MudText Typo="Typo.h6" Class="mr-2">Stückliste</MudText>
-        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">@Count(ItemState.Kommissioniert) kommissioniert</MudChip>
-        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">@Count(ItemState.Vorhanden) im Lager</MudChip>
-        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">@Count(ItemState.Teilweise) teilweise</MudChip>
-        <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">@Count(ItemState.Fehlt) fehlen</MudChip>
+        <MudText Typo="Typo.h6" Class="mr-2">@L("Stückliste")</MudText>
+        <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">@L("{0} kommissioniert", Count(ItemState.Kommissioniert))</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Info" Variant="Variant.Outlined">@L("{0} im Lager", Count(ItemState.Vorhanden))</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">@L("{0} teilweise", Count(ItemState.Teilweise))</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">@L("{0} fehlen", Count(ItemState.Fehlt))</MudChip>
         @if (statuses.Any(s => s.Cost is not null))
         {
-            <MudTooltip Text="Mouser-Preise bei der benötigten Menge; Positionen ohne Preis sind nicht enthalten">
+            <MudTooltip Text="@L("Mouser-Preise bei der benötigten Menge; Positionen ohne Preis sind nicht enthalten")">
                 <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">
-                    Material ca. @ProjectPlanner.Money(statuses.Sum(s => s.Cost ?? 0), statuses.FirstOrDefault(s => s.Currency is not null)?.Currency)
+                    @L("Material ca. {0}", ProjectPlanner.Money(statuses.Sum(s => s.Cost ?? 0), statuses.FirstOrDefault(s => s.Currency is not null)?.Currency))
                 </MudChip>
             </MudTooltip>
         }
         <MudSpacer />
-        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddItemAsync">Position</MudButton>
-        <MudTooltip Text="Fehlende Mengen ins Projektlager umbuchen">
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddItemAsync">@L("Position")</MudButton>
+        <MudTooltip Text="@L("Fehlende Mengen ins Projektlager umbuchen")">
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.MoveDown" OnClick="PickAsync"
-                       Disabled="@(project.StorageLocationId is null || statuses.All(s => s.InProject >= s.Needed))">Kommissionieren</MudButton>
+                       Disabled="@(project.StorageLocationId is null || statuses.All(s => s.InProject >= s.Needed))">@L("Kommissionieren")</MudButton>
         </MudTooltip>
-        <MudTooltip Text="Bedarf als Entnahme buchen (nach dem Aufbau)">
+        <MudTooltip Text="@L("Bedarf als Entnahme buchen (nach dem Aufbau)")">
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Outbox" OnClick="ConsumeAsync"
-                       Disabled="@(statuses.Count == 0)">Verbrauch buchen</MudButton>
+                       Disabled="@(statuses.Count == 0)">@L("Verbrauch buchen")</MudButton>
         </MudTooltip>
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportMissingAsync"
-                   Disabled="@(statuses.All(s => s.Missing == 0))">Fehlteile (CSV)</MudButton>
+                   Disabled="@(statuses.All(s => s.Missing == 0))">@L("Fehlteile (CSV)")</MudButton>
     </div>
 
     @if (statuses.Count == 0)
     {
         <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-            Noch keine Positionen. Über „Position“ ein Bauteil aus dem Lager oder eine freie Position hinzufügen – oder eine BOM aus KiCad bzw. JLCPCB importieren.
+            @L("Noch keine Positionen. Über „Position“ ein Bauteil aus dem Lager oder eine freie Position hinzufügen – oder eine BOM aus KiCad bzw. JLCPCB importieren.")
         </MudAlert>
     }
     else
@@ -97,14 +97,14 @@ else
         <MudSimpleTable Dense="true" Hover="true" Outlined="true" Elevation="0">
             <thead>
                 <tr>
-                    <th>Referenzen</th>
-                    <th>Bauteil</th>
-                    <th style="text-align: right">je Platine</th>
-                    <th style="text-align: right">Bedarf</th>
-                    <th style="text-align: right">Lager</th>
-                    <th style="text-align: right">im Projekt</th>
-                    <th>Status</th>
-                    <th style="text-align: right">Preis</th>
+                    <th>@L("Referenzen")</th>
+                    <th>@L("Bauteil")</th>
+                    <th style="text-align: right">@L("je Platine")</th>
+                    <th style="text-align: right">@L("Bedarf")</th>
+                    <th style="text-align: right">@L("Lager")</th>
+                    <th style="text-align: right">@L("im Projekt")</th>
+                    <th>@L("Status")</th>
+                    <th style="text-align: right">@L("Preis")</th>
                     <th style="width: 1%"></th>
                 </tr>
             </thead>
@@ -122,7 +122,7 @@ else
                             else
                             {
                                 <b>@status.Title</b>
-                                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Class="ma-0">nicht im Lager</MudChip>
+                                <MudChip T="string" Size="Size.Small" Variant="Variant.Text" Class="ma-0">@L("nicht im Lager")</MudChip>
                             }
                             @if (status.Detail is not null)
                             {
@@ -141,13 +141,13 @@ else
                         <td style="text-align: right; white-space: nowrap">
                             @if (status.Cost is decimal cost)
                             {
-                                <MudTooltip Text="@($"{ProjectPlanner.Money(status.UnitPrice!.Value, status.Currency)} / Stk.")">
+                                <MudTooltip Text="@(L("{0} / Stk.", ProjectPlanner.Money(status.UnitPrice!.Value, status.Currency)))">
                                     <span>@ProjectPlanner.Money(cost, status.Currency)</span>
                                 </MudTooltip>
                             }
                         </td>
                         <td>
-                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditItemAsync(status.Item.Id)" aria-label="Bearbeiten" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditItemAsync(status.Item.Id)" aria-label="@L("Bearbeiten")" />
                         </td>
                     </tr>
                 }
@@ -202,17 +202,17 @@ else
 
     private static string StateText(ItemStatus s) => s.State switch
     {
-        ItemState.Kommissioniert => "kommissioniert",
-        ItemState.Vorhanden => "im Lager",
-        ItemState.Teilweise => $"fehlen {s.Missing}",
-        _ => s.Item.PartId is null ? "beschaffen" : $"fehlen {s.Missing}",
+        ItemState.Kommissioniert => L("kommissioniert"),
+        ItemState.Vorhanden => L("im Lager"),
+        ItemState.Teilweise => L("fehlen {0}", s.Missing),
+        _ => s.Item.PartId is null ? L("beschaffen") : L("fehlen {0}", s.Missing),
     };
 
     private async Task SaveAsync()
     {
         if (string.IsNullOrWhiteSpace(edit.Name))
         {
-            Snackbar.Add("Name darf nicht leer sein.", Severity.Warning);
+            Snackbar.Add(L("Name darf nicht leer sein."), Severity.Warning);
             return;
         }
         await using var db = await DbFactory.CreateDbContextAsync();
@@ -223,7 +223,7 @@ else
             .SetProperty(x => x.BuildQuantity, Math.Max(1, edit.BuildQuantity))
             .SetProperty(x => x.StorageLocationId, edit.StorageLocationId)
             .SetProperty(x => x.UpdatedAt, DateTime.UtcNow));
-        Snackbar.Add("Projekt gespeichert.", Severity.Success);
+        Snackbar.Add(L("Projekt gespeichert."), Severity.Success);
         await LoadAsync();
     }
 
@@ -244,22 +244,23 @@ else
         var plan = ProjectPlanner.PickPlan(project, statuses, parts, locations);
         if (plan.Count == 0)
         {
-            Snackbar.Add("Nichts umzubuchen – entweder ist alles im Projektlager oder es fehlt Bestand.", Severity.Info);
+            Snackbar.Add(L("Nichts umzubuchen – entweder ist alles im Projektlager oder es fehlt Bestand."), Severity.Info);
             return;
         }
         var codes = Lager.Codes(locations);
-        string Where(int? id) => id is int i ? codes.GetValueOrDefault(i) ?? locations.First(l => l.Id == i).Name : "ohne Lagerort";
-        var lines = string.Join("\n", plan.Select(x => $"• {x.Quantity} × {x.Status.Title} aus {Where(x.From.StorageLocationId)}"));
-        var confirmed = await Dialogs.ShowMessageBoxAsync("Kommissionieren",
-            (MarkupString)$"Folgende Mengen werden nach <b>{Where(target)}</b> umgebucht:<br/><br/>{System.Net.WebUtility.HtmlEncode(lines).Replace("\n", "<br/>")}",
-            yesText: "Umbuchen", cancelText: "Abbrechen");
+        string Where(int? id) => id is int i ? codes.GetValueOrDefault(i) ?? locations.First(l => l.Id == i).Name : L("ohne Lagerort");
+        var lines = string.Join("\n", plan.Select(x => L("• {0} × {1} aus {2}", x.Quantity, x.Status.Title, Where(x.From.StorageLocationId))));
+        var confirmed = await Dialogs.ShowMessageBoxAsync(L("Kommissionieren"),
+            (MarkupString)(L("Folgende Mengen werden nach <b>{0}</b> umgebucht:", System.Net.WebUtility.HtmlEncode(Where(target)))
+                           + "<br/><br/>" + System.Net.WebUtility.HtmlEncode(lines).Replace("\n", "<br/>")),
+            yesText: L("Umbuchen"), cancelText: L("Abbrechen"));
         if (confirmed != true) return;
 
         await using var db = await DbFactory.CreateDbContextAsync();
         var moved = 0;
         foreach (var (from, quantity, _) in plan)
-            moved += await Inventory.TransferAsync(db, from.Id, target, quantity, $"Projekt {project.Name}");
-        Snackbar.Add($"{moved} Stück ins Projektlager umgebucht.", Severity.Success);
+            moved += await Inventory.TransferAsync(db, from.Id, target, quantity, L("Projekt {0}", project.Name));
+        Snackbar.Add(L("{0} Stück ins Projektlager umgebucht.", moved), Severity.Success);
         await LoadAsync();
     }
 
@@ -269,9 +270,9 @@ else
         if (project is null) return;
         var projectLocations = ProjectPlanner.ProjectLocations(project, locations);
         var shortages = statuses.Where(s => s.Item.PartId is not null && s.Total < s.Needed).ToList();
-        var message = $"Bedarf für {project.BuildQuantity} Platine(n) als Entnahme buchen?"
-                      + (shortages.Count > 0 ? $" Bei {shortages.Count} Position(en) reicht der Bestand nicht – dort wird gebucht, was da ist." : "");
-        var confirmed = await Dialogs.ShowMessageBoxAsync("Verbrauch buchen", message, yesText: "Buchen", cancelText: "Abbrechen");
+        var message = L("Bedarf für {0} Platine(n) als Entnahme buchen?", project.BuildQuantity)
+                      + (shortages.Count > 0 ? L(" Bei {0} Position(en) reicht der Bestand nicht – dort wird gebucht, was da ist.", shortages.Count) : "");
+        var confirmed = await Dialogs.ShowMessageBoxAsync(L("Verbrauch buchen"), message, yesText: L("Buchen"), cancelText: L("Abbrechen"));
         if (confirmed != true) return;
 
         await using var db = await DbFactory.CreateDbContextAsync();
@@ -287,14 +288,14 @@ else
                 if (open <= 0) break;
                 var take = Math.Min(open, source.Quantity);
                 var (saved, _) = await Inventory.AddStockAsync(db, source.PartVariantId, source.StorageLocationId, -take, MovementType.Entnahme,
-                    $"Projekt {project.Name}");
+                    L("Projekt {0}", project.Name));
                 booked += take;
                 open -= take;
             }
         }
         if (project.Status < ProjectStatus.Fertig)
             await db.Projects.Where(p => p.Id == Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, ProjectStatus.Fertig));
-        Snackbar.Add($"{booked} Stück als verbraucht gebucht.", Severity.Success);
+        Snackbar.Add(L("{0} Stück als verbraucht gebucht.", booked), Severity.Success);
         await LoadAsync();
     }
 
@@ -302,20 +303,20 @@ else
     {
         if (project is null) return;
         var csv = ProjectPlanner.MissingCsv(project, statuses, parts);
-        var fileName = $"Fehlteile {string.Concat(project.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c))}.csv";
+        var fileName = L("Fehlteile {0}.csv", string.Concat(project.Name.Select(c => Path.GetInvalidFileNameChars().Contains(c) ? '_' : c)));
         await JS.InvokeVoidAsync("pinventory.download", fileName, csv, "text/csv;charset=utf-8");
     }
 
     private async Task DeleteAsync()
     {
         if (project is null) return;
-        var confirmed = await Dialogs.ShowMessageBoxAsync("Projekt löschen",
-            $"\"{project.Name}\" mit {statuses.Count} Positionen löschen? Der Lagerbestand bleibt unverändert.",
-            yesText: "Löschen", cancelText: "Abbrechen");
+        var confirmed = await Dialogs.ShowMessageBoxAsync(L("Projekt löschen"),
+            L("\"{0}\" mit {1} Positionen löschen? Der Lagerbestand bleibt unverändert.", project.Name, statuses.Count),
+            yesText: L("Löschen"), cancelText: L("Abbrechen"));
         if (confirmed != true) return;
         await using var db = await DbFactory.CreateDbContextAsync();
         await db.Projects.Where(p => p.Id == Id).ExecuteDeleteAsync();
-        Snackbar.Add($"\"{project.Name}\" gelöscht.", Severity.Info);
+        Snackbar.Add(L("\"{0}\" gelöscht.", project.Name), Severity.Info);
         Nav.NavigateTo("projects");
     }
 }

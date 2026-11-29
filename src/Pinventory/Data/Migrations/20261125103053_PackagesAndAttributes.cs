@@ -192,7 +192,7 @@ namespace Pinventory.Data.Migrations
 
         private const int SMD = 0, THT = 1, Other = 2;
 
-        private static readonly (int Mounting, string Group, (string Name, string Description)[] Items)[] PackageSeed =
+        internal static readonly (int Mounting, string Group, (string Name, string Description)[] Items)[] PackageSeed =
         [
             (SMD, "Chip", [
                 ("01005", "0,4 × 0,2 mm · metrisch 0402"),

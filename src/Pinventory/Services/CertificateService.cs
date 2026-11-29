@@ -82,7 +82,7 @@ public sealed class CertificateService(AppPaths paths, UserSettings settings)
     public CertificateInfo CreateSelfSigned(IEnumerable<string> names, int years = 5)
     {
         var list = names.Select(n => n.Trim()).Where(n => n.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (list.Count == 0) throw new ArgumentException("Mindestens ein Name ist nötig.");
+        if (list.Count == 0) throw new ArgumentException(L("Mindestens ein Name ist nötig."));
 
         using var rsa = RSA.Create(2048);
         var request = new CertificateRequest($"CN={list[0]}, O=Pinventory", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
@@ -115,11 +115,11 @@ public sealed class CertificateService(AppPaths paths, UserSettings settings)
         }
         catch (CryptographicException)
         {
-            throw new InvalidOperationException("Die Datei lässt sich nicht öffnen – falsches Passwort oder keine PFX-Datei.");
+            throw new InvalidOperationException(L("Die Datei lässt sich nicht öffnen – falsches Passwort oder keine PFX-Datei."));
         }
         using (cert)
         {
-            if (!cert.HasPrivateKey) throw new InvalidOperationException("Die Datei enthält keinen privaten Schlüssel.");
+            if (!cert.HasPrivateKey) throw new InvalidOperationException(L("Die Datei enthält keinen privaten Schlüssel."));
             // Ohne Passwort neu verpacken – die Datei liegt ohnehin geschützt im Datenordner.
             Store(cert.Export(X509ContentType.Pkcs12), null);
             return Describe(cert);
@@ -136,7 +136,7 @@ public sealed class CertificateService(AppPaths paths, UserSettings settings)
         }
         catch (CryptographicException)
         {
-            throw new InvalidOperationException("Zertifikat und Schlüssel passen nicht zusammen oder sind kein gültiges PEM.");
+            throw new InvalidOperationException(L("Zertifikat und Schlüssel passen nicht zusammen oder sind kein gültiges PEM."));
         }
         using (cert)
         {

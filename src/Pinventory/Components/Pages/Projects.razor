@@ -3,23 +3,23 @@
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
 
-<PageTitle>Projekte · Pinventory</PageTitle>
+<PageTitle>@L("Projekte · Pinventory")</PageTitle>
 
-<MudText Typo="Typo.h4" Class="mb-1">Projekte</MudText>
+<MudText Typo="Typo.h4" Class="mb-1">@L("Projekte")</MudText>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
-    Ein Projekt sammelt die benötigten Bauteile (Stückliste) – mit Abgleich gegen das Lager, Fehlteilliste und Kommissionierung.
+    @L("Ein Projekt sammelt die benötigten Bauteile (Stückliste) – mit Abgleich gegen das Lager, Fehlteilliste und Kommissionierung.")
 </MudText>
 
 <MudPaper Outlined="true" Class="pa-3 mb-4">
     <form @onsubmit="CreateAsync" class="d-flex flex-wrap gap-2 align-center">
-        <MudTextField @bind-Value="newName" Label="Neues Projekt" Placeholder="z.B. Wetterstation Rev. B" Variant="Variant.Outlined"
+        <MudTextField @bind-Value="newName" Label="@L("Neues Projekt")" Placeholder="@L("z.B. Wetterstation Rev. B")" Variant="Variant.Outlined"
                       Margin="Margin.Dense" Immediate="true" Style="min-width: 18rem" />
         <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add">
-            Anlegen
+            @L("Anlegen")
         </MudButton>
-        <MudButton Href="bom" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile">Neues Projekt aus BOM</MudButton>
+        <MudButton Href="bom" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.UploadFile">@L("Neues Projekt aus BOM")</MudButton>
         <MudSpacer />
-        <MudSwitch T="bool" @bind-Value="showArchived" Label="Archivierte zeigen" Color="Color.Primary" />
+        <MudSwitch T="bool" @bind-Value="showArchived" Label="@L("Archivierte zeigen")" Color="Color.Primary" />
     </form>
 </MudPaper>
 
@@ -29,19 +29,19 @@
 }
 else if (rows.Count == 0)
 {
-    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Noch keine Projekte. Leg oben eins an – oder importiere eine BOM aus KiCad bzw. JLCPCB.</MudAlert>
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">@L("Noch keine Projekte. Leg oben eins an – oder importiere eine BOM aus KiCad bzw. JLCPCB.")</MudAlert>
 }
 else
 {
     <MudSimpleTable Dense="true" Hover="true" Outlined="true" Elevation="0">
         <thead>
             <tr>
-                <th>Projekt</th>
-                <th>Status</th>
-                <th style="text-align: right">Platinen</th>
-                <th style="text-align: right">Positionen</th>
-                <th>Verfügbarkeit</th>
-                <th>Geändert</th>
+                <th>@L("Projekt")</th>
+                <th>@L("Status")</th>
+                <th style="text-align: right">@L("Platinen")</th>
+                <th style="text-align: right">@L("Positionen")</th>
+                <th>@L("Verfügbarkeit")</th>
+                <th>@L("Geändert")</th>
             </tr>
         </thead>
         <tbody>
@@ -55,21 +55,21 @@ else
                             <MudText Typo="Typo.caption" Class="mud-text-secondary d-block text-truncate" Style="max-width: 28rem">@r.Project.Description</MudText>
                         }
                     </td>
-                    <td><MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="StatusColor(r.Project.Status)">@r.Project.Status</MudChip></td>
+                    <td><MudChip T="string" Size="Size.Small" Variant="Variant.Outlined" Color="StatusColor(r.Project.Status)">@EnumText(r.Project.Status)</MudChip></td>
                     <td style="text-align: right">@r.Project.BuildQuantity</td>
                     <td style="text-align: right">@r.Positions</td>
                     <td>
                         @if (r.Positions == 0)
                         {
-                            <MudText Typo="Typo.caption" Class="mud-text-secondary">leer</MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L("leer")</MudText>
                         }
                         else if (r.Missing == 0)
                         {
-                            <MudChip T="string" Size="Size.Small" Color="Color.Success">alles da</MudChip>
+                            <MudChip T="string" Size="Size.Small" Color="Color.Success">@L("alles da")</MudChip>
                         }
                         else
                         {
-                            <MudChip T="string" Size="Size.Small" Color="Color.Warning">@r.Missing fehlen</MudChip>
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning">@L("{0} fehlen", r.Missing)</MudChip>
                         }
                     </td>
                     <td><MudText Typo="Typo.caption">@r.Project.UpdatedAt.ToLocalTime().ToString("g")</MudText></td>
@@ -116,7 +116,7 @@ else
         var project = new Project { Name = name };
         db.Projects.Add(project);
         await db.SaveChangesAsync();
-        Snackbar.Add($"Projekt \"{name}\" angelegt.", Severity.Success);
+        Snackbar.Add(L("Projekt \"{0}\" angelegt.", name), Severity.Success);
         Nav.NavigateTo($"projects/{project.Id}");
     }
 }

@@ -6,7 +6,6 @@ namespace Pinventory.Data;
 /// <summary>Hilfsfunktionen für Kategorie-Eigenschaften.</summary>
 public static class Attributes
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
     /// <summary>
     /// Eigenschaften, die für eine Kategorie gelten: die eigenen und die aller übergeordneten Kategorien
@@ -42,7 +41,7 @@ public static class Attributes
         if (def.Type != AttributeType.Zahl) return (text, null);
         return TryParseNumber(text, out var number)
             ? (number.ToString(CultureInfo.InvariantCulture), null)
-            : (null, $"\"{def.Name}\": \"{text}\" ist keine Zahl.");
+            : (null, L("\"{0}\": \"{1}\" ist keine Zahl.", def.Name, text));
     }
 
     /// <summary>Gespeicherter Wert in Eingabeform (Zahlen mit Komma, ohne Einheit).</summary>
@@ -50,7 +49,7 @@ public static class Attributes
     {
         if (stored is null) return null;
         if (def.Type == AttributeType.Zahl && decimal.TryParse(stored, NumberStyles.Float, CultureInfo.InvariantCulture, out var n))
-            return n.ToString("0.############", German);
+            return n.ToString("0.############", CultureInfo.CurrentCulture);
         return stored;
     }
 
@@ -111,8 +110,8 @@ public static class Attributes
 
     public static string TypeName(AttributeType type) => type switch
     {
-        AttributeType.Zahl => "Zahl",
-        AttributeType.Auswahl => "Auswahl",
-        _ => "Text",
+        AttributeType.Zahl => L("Zahl"),
+        AttributeType.Auswahl => L("Auswahl"),
+        _ => L("Text"),
     };
 }

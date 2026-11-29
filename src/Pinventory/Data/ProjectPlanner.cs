@@ -26,7 +26,6 @@ public record ItemStatus(ProjectItem Item, string Title, string? Detail, int Nee
 /// <summary>Berechnet Verfügbarkeit, Fehlteile und Kommissionierung für Projekte.</summary>
 public static class ProjectPlanner
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
     /// <summary>Lädt alles, was für die Bewertung eines Projekts nötig ist.</summary>
     public static async Task<(Project? Project, List<Part> Parts, List<StorageLocation> Locations, Dictionary<int, string> Packages,
@@ -91,7 +90,7 @@ public static class ProjectPlanner
             }
             else
             {
-                title = Inventory.Title(item.Name ?? item.PartNumber ?? "(ohne Namen)", item.Value);
+                title = Inventory.Title(item.Name ?? item.PartNumber ?? L("(ohne Namen)"), item.Value);
                 detail = string.Join(" · ", new[] { item.Footprint, item.Manufacturer, item.PartNumber }.Where(s => !string.IsNullOrWhiteSpace(s)));
             }
 
@@ -174,5 +173,5 @@ public static class ProjectPlanner
     }
 
     public static string Money(decimal value, string? currency) =>
-        value.ToString(value < 1 ? "0.000" : "0.00", German) + (currency is null or "EUR" ? " €" : $" {currency}");
+        value.ToString(value < 1 ? "0.000" : "0.00", CultureInfo.CurrentCulture) + (currency is null or "EUR" ? " €" : $" {currency}");
 }

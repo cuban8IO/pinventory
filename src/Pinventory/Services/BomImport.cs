@@ -63,7 +63,7 @@ public class BomLine
     public BomCandidate? Candidate => SelectedCandidate >= 0 && SelectedCandidate < Candidates.Count ? Candidates[SelectedCandidate] : null;
 
     /// <summary>Anzeigename: Bezeichnung bzw. Wert ("NE555", "10k").</summary>
-    public string Title => string.Join(" ", new[] { Name, Value }.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct()).Trim() is { Length: > 0 } t ? t : PartNumber ?? "(ohne Wert)";
+    public string Title => string.Join(" ", new[] { Name, Value }.Where(s => !string.IsNullOrWhiteSpace(s)).Distinct()).Trim() is { Length: > 0 } t ? t : PartNumber ?? L("(ohne Wert)");
 }
 
 /// <summary>Ein Mouser-Vorschlag für eine BOM-Zeile mit Bewertung und Bestellmenge.</summary>
@@ -75,7 +75,6 @@ public record BomCandidate(MouserPart Part, Package? Package, int Score, int Ord
 /// <summary>Liest KiCad- und JLCPCB-Stücklisten, gleicht sie mit dem Lager ab und bewertet Mouser-Kandidaten.</summary>
 public static partial class BomImport
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
     /// <summary>Spaltennamen (klein, nur Buchstaben/Ziffern) → Bedeutung. KiCad, JLCPCB und übliche Varianten.</summary>
     private static readonly Dictionary<string, BomColumn> HeaderNames = new()
@@ -269,7 +268,7 @@ public static partial class BomImport
                 .FirstOrDefault(x => numbers.Any(n => Inventory.SameText(x.Variant.PartNumber, n) || Inventory.SameText(x.Variant.MouserPartNumber, n)));
             if (byNumber.Variant is not null)
             {
-                Assign(line, byNumber.Part, byNumber.Variant, "Teilenummer", packageNames);
+                Assign(line, byNumber.Part, byNumber.Variant, L("Teilenummer"), packageNames);
                 continue;
             }
 
@@ -283,7 +282,7 @@ public static partial class BomImport
                     .OrderByDescending(x => x.Variant.TotalQuantity).FirstOrDefault();
                 if (exact.Variant is not null)
                 {
-                    Assign(line, exact.Part, exact.Variant, "Wert + Bauform", packageNames);
+                    Assign(line, exact.Part, exact.Variant, L("Wert + Bauform"), packageNames);
                     continue;
                 }
             }
@@ -292,9 +291,10 @@ public static partial class BomImport
             {
                 // Ohne passende Bauform zählt der Bestand nicht – nur als Hinweis anzeigen.
                 line.MatchInfo = line.Package is null
-                    ? $"Wert passt: {Inventory.Title(any.Name, any.Value)}"
-                    : $"nur andere Bauform im Lager: {Inventory.Title(any.Name, any.Value)} ({string.Join(", ", any.Variants.Select(v => v.PackageId is int pk ? packageNames.GetValueOrDefault(pk) : null).OfType<string>().Distinct())})";
-                if (line.Package is null) Assign(line, any, null, "Wert", packageNames);
+                    ? L("Wert passt: {0}", Inventory.Title(any.Name, any.Value))
+                    : L("nur andere Bauform im Lager: {0} ({1})", Inventory.Title(any.Name, any.Value),
+                        string.Join(", ", any.Variants.Select(v => v.PackageId is int pk ? packageNames.GetValueOrDefault(pk) : null).OfType<string>().Distinct()));
+                if (line.Package is null) Assign(line, any, null, L("Wert"), packageNames);
             }
         }
     }
@@ -401,5 +401,5 @@ public static partial class BomImport
     }
 
     public static string Money(decimal value, string? currency) =>
-        value.ToString(value < 1 ? "0.000" : "0.00", German) + (currency is null or "EUR" ? " €" : $" {currency}");
+        value.ToString(value < 1 ? "0.000" : "0.00", CultureInfo.CurrentCulture) + (currency is null or "EUR" ? " €" : $" {currency}");
 }

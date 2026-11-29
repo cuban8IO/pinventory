@@ -4,31 +4,31 @@
 
 <MudGrid Spacing="4">
     <MudItem xs="12" md="7">
-        <MudText Typo="Typo.h6" Class="mb-1">API-Schlüssel</MudText>
+        <MudText Typo="Typo.h6" Class="mb-1">@L("API-Schlüssel")</MudText>
         <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-            Pinventory nutzt die <b>Search API</b> von Mouser. Den kostenlosen Schlüssel gibt es nach der Anmeldung im
-            <MudLink Href="https://www.mouser.com/api-hub/" Target="_blank">Mouser API Hub</MudLink> unter „Search API“.
+            @L("Pinventory nutzt die") <b>@L("Search API")</b> @L("von Mouser. Den kostenlosen Schlüssel gibt es nach der Anmeldung im")
+            <MudLink Href="https://www.mouser.com/api-hub/" Target="_blank">@L("Mouser API Hub")</MudLink> @L("unter „Search API“.")
         </MudText>
 
         <div class="d-flex align-center gap-2 mb-3">
             @if (Mouser.IsConfigured)
             {
-                <MudChip T="string" Color="Color.Success" Size="Size.Small" Icon="@Icons.Material.Filled.CheckCircle">Schlüssel hinterlegt</MudChip>
+                <MudChip T="string" Color="Color.Success" Size="Size.Small" Icon="@Icons.Material.Filled.CheckCircle">@L("Schlüssel hinterlegt")</MudChip>
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                    @(storedInFile ? "in den Einstellungen gespeichert" : "aus Umgebungsvariable, User-Secrets oder appsettings.json")
+                    @(storedInFile ? L("in den Einstellungen gespeichert") : L("aus Umgebungsvariable, User-Secrets oder appsettings.json"))
                 </MudText>
             }
             else
             {
-                <MudChip T="string" Color="Color.Warning" Size="Size.Small" Icon="@Icons.Material.Filled.Warning">Kein Schlüssel hinterlegt</MudChip>
+                <MudChip T="string" Color="Color.Warning" Size="Size.Small" Icon="@Icons.Material.Filled.Warning">@L("Kein Schlüssel hinterlegt")</MudChip>
             }
         </div>
 
-        <MudTextField @bind-Value="newKey" Label="@(Mouser.IsConfigured ? "Neuen Schlüssel eingeben" : "Schlüssel eingeben")"
+        <MudTextField @bind-Value="newKey" Label="@(Mouser.IsConfigured ? L("Neuen Schlüssel eingeben") : L("Schlüssel eingeben"))"
                       Variant="Variant.Outlined" Immediate="true" InputType="@(showKey ? InputType.Text : InputType.Password)"
                       Adornment="Adornment.End" AdornmentIcon="@(showKey ? Icons.Material.Filled.VisibilityOff : Icons.Material.Filled.Visibility)"
                       OnAdornmentClick="() => showKey = !showKey"
-                      HelperText="Der Schlüssel wird nur im Datenordner gespeichert und nie angezeigt." />
+                      HelperText="@L("Der Schlüssel wird nur im Datenordner gespeichert und nie angezeigt.")" />
 
         @if (testResult is not null)
         {
@@ -38,40 +38,40 @@
         <div class="d-flex flex-wrap gap-2 mt-3">
             <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.NetworkCheck" OnClick="TestAsync"
                        Disabled="@(testing || (string.IsNullOrWhiteSpace(newKey) && !Mouser.IsConfigured))">
-                @(testing ? "Prüfe …" : "Verbindung testen")
+                @(testing ? L("Prüfe …") : L("Verbindung testen"))
             </MudButton>
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveKeyAsync"
                        Disabled="@(testing || string.IsNullOrWhiteSpace(newKey))">
-                Schlüssel speichern
+                @L("Schlüssel speichern")
             </MudButton>
             @if (storedInFile)
             {
                 <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="RemoveKey">
-                    Schlüssel entfernen
+                    @L("Schlüssel entfernen")
                 </MudButton>
             }
         </div>
     </MudItem>
 
     <MudItem xs="12" md="5">
-        <MudText Typo="Typo.h6" Class="mb-1">Nächtliche Aktualisierung</MudText>
+        <MudText Typo="Typo.h6" Class="mb-1">@L("Nächtliche Aktualisierung")</MudText>
         <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-            Holt Preise, Lagerbestand und Lebenszyklus für alle Ausführungen mit Mouser-Nummer – gedrosselt auf 30 Abfragen pro Minute.
+            @L("Holt Preise, Lagerbestand und Lebenszyklus für alle Ausführungen mit Mouser-Nummer – gedrosselt auf 30 Abfragen pro Minute.")
         </MudText>
-        <MudSwitch T="bool" @bind-Value="nightly" Label="Jede Nacht aktualisieren" Color="Color.Primary" />
+        <MudSwitch T="bool" @bind-Value="nightly" Label="@L("Jede Nacht aktualisieren")" Color="Color.Primary" />
         <div class="d-flex gap-2 mt-2">
-            <MudSelect T="int" @bind-Value="hour" Label="Uhrzeit" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(!nightly)" Style="max-width: 8rem">
+            <MudSelect T="int" @bind-Value="hour" Label="@L("Uhrzeit")" Variant="Variant.Outlined" Margin="Margin.Dense" Disabled="@(!nightly)" Style="max-width: 8rem">
                 @for (var h = 0; h < 24; h++)
                 {
                     var value = h;
                     <MudSelectItem T="int" Value="value">@($"{value:00}:00")</MudSelectItem>
                 }
             </MudSelect>
-            <MudNumericField T="int" @bind-Value="limit" Label="Höchstens Ausführungen" Variant="Variant.Outlined" Margin="Margin.Dense"
+            <MudNumericField T="int" @bind-Value="limit" Label="@L("Höchstens Ausführungen")" Variant="Variant.Outlined" Margin="Margin.Dense"
                              Min="1" Max="5000" Disabled="@(!nightly)" Style="max-width: 12rem" />
         </div>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveRefresh" Class="mt-3">
-            Speichern
+            @L("Speichern")
         </MudButton>
     </MudItem>
 </MudGrid>
@@ -105,7 +105,7 @@
                 ? await Mouser.TestKeyAsync()
                 : await Mouser.TestKeyAsync(newKey);
             testOk = error is null;
-            testResult = error ?? "Verbindung klappt – Mouser hat geantwortet.";
+            testResult = error ?? L("Verbindung klappt – Mouser hat geantwortet.");
         }
         finally
         {
@@ -122,7 +122,7 @@
         newKey = null;
         showKey = false;
         storedInFile = true;
-        Snackbar.Add("Mouser-Schlüssel gespeichert.", Severity.Success);
+        Snackbar.Add(L("Mouser-Schlüssel gespeichert."), Severity.Success);
     }
 
     private void RemoveKey()
@@ -130,7 +130,7 @@
         Settings.Set(UserSettings.MouserApiKey, null);
         storedInFile = false;
         testResult = null;
-        Snackbar.Add("Mouser-Schlüssel entfernt.", Severity.Info);
+        Snackbar.Add(L("Mouser-Schlüssel entfernt."), Severity.Info);
     }
 
     private void SaveRefresh()
@@ -141,6 +141,6 @@
             [UserSettings.NightlyHour] = hour,
             [UserSettings.NightlyLimit] = limit,
         });
-        Snackbar.Add("Einstellungen gespeichert.", Severity.Success);
+        Snackbar.Add(L("Einstellungen gespeichert."), Severity.Success);
     }
 }

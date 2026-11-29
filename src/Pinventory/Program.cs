@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Net;
+using Microsoft.AspNetCore.Localization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
@@ -67,7 +68,11 @@ using (var scope = app.Services.CreateScope())
 {
     var factory = scope.ServiceProvider.GetRequiredService<IDbContextFactory<PinventoryDbContext>>();
     using var db = factory.CreateDbContext();
+    var fresh = !db.Database.GetAppliedMigrations().Any();
     db.Database.Migrate();
+    // Neue Datenbank: Startdaten (Kategorien, Eigenschaften, Bauformen) in der gewählten Sprache – Standard Englisch.
+    if (fresh && !string.Equals(app.Configuration["Pinventory:StarterDataLanguage"], "de", StringComparison.OrdinalIgnoreCase))
+        await StarterData.TranslateAsync(db, "en");
 }
 
 if (!app.Environment.IsDevelopment())
@@ -75,6 +80,18 @@ if (!app.Environment.IsDevelopment())
     // Kein HSTS: Die App läuft im Heimnetz oft parallel per HTTP und HTTPS auf verschiedenen Ports.
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
+// Sprache: Standard Englisch, gewählt über Cookie (Menü in der Kopfzeile) oder ?culture=de-DE.
+var localization = new RequestLocalizationOptions()
+    .SetDefaultCulture(Loc.EnglishCulture.Name)
+    .AddSupportedCultures(Loc.Supported.Select(c => c.Name).ToArray())
+    .AddSupportedUICultures(Loc.Supported.Select(c => c.Name).ToArray());
+localization.RequestCultureProviders =
+[
+    new QueryStringRequestCultureProvider(),
+    new CookieRequestCultureProvider { CookieName = Loc.CookieName },
+];
+app.UseRequestLocalization(localization);
+
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
 
 // Lokal gespeicherte Datenblätter und Bilder unter /files/…
@@ -118,6 +135,19 @@ app.MapGet("/api/backup", async () =>
     {
         if (File.Exists(db)) File.Delete(db);
     }
+});
+
+// Entwicklung: Texte ohne englische Übersetzung auflisten.
+if (app.Environment.IsDevelopment())
+    app.MapGet("/api/i18n/missing", () => Loc.MissingTranslations.Keys.Order());
+
+// Sprache wechseln: Cookie setzen und zur Seite zurück.
+app.MapGet("/culture", (HttpContext http, string? lang, string? returnUrl) =>
+{
+    var culture = lang == "de" ? Loc.GermanCulture : Loc.EnglishCulture;
+    http.Response.Cookies.Append(Loc.CookieName, CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(culture)),
+        new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(2), IsEssential = true, SameSite = SameSiteMode.Lax, Path = "/" });
+    return Results.LocalRedirect(string.IsNullOrEmpty(returnUrl) || !returnUrl.StartsWith('/') ? "/" : returnUrl);
 });
 
 // Öffentlicher Teil des HTTPS-Zertifikats – zum Vertrauen auf Handy oder PC.

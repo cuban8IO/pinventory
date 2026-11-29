@@ -6,12 +6,12 @@
 
 @* Seite eines Lagerorts – Ziel der QR-Etiketten, daher auch fürs Handy gedacht. *@
 
-<PageTitle>@(lagerCode ?? location?.Name ?? "Lagerort") · Pinventory</PageTitle>
+<PageTitle>@(lagerCode ?? location?.Name ?? L("Lagerort")) · Pinventory</PageTitle>
 
 @if (notFound)
 {
-    <MudAlert Severity="Severity.Warning" Class="mb-4">Lagerort „@(Code ?? Id?.ToString())“ gibt es nicht (mehr).</MudAlert>
-    <MudButton Href="locations" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ArrowBack">Zu den Lagerorten</MudButton>
+    <MudAlert Severity="Severity.Warning" Class="mb-4">@L("Lagerort „{0}“ gibt es nicht (mehr).", Code ?? Id?.ToString())</MudAlert>
+    <MudButton Href="locations" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ArrowBack">@L("Zu den Lagerorten")</MudButton>
 }
 else if (location is null)
 {
@@ -21,7 +21,7 @@ else
 {
     <MudButton Href="@(rack is not null ? $"racks/{rack.Id}" : "locations")" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack"
                Size="Size.Small" Class="mb-1">
-        @(rack is not null ? $"Regal {rack.Number}" : "Lagerorte")
+        @(rack is not null ? L("Regal {0}", rack.Number) : L("Lagerorte"))
     </MudButton>
 
     <div class="d-flex align-center flex-wrap gap-3 mb-1">
@@ -42,10 +42,10 @@ else
 
     <div class="d-flex flex-wrap gap-2 my-3">
         <MudButton Href="@($"parts/quick?location={location.Id}")" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Bolt">
-            Hier einlagern
+            @L("Hier einlagern")
         </MudButton>
-        <MudButton Href="@($"labels?root={location.Id}")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.QrCode2">Etikett</MudButton>
-        <MudButton Href="@($"movements?location={location.Id}")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.History">Buchungen</MudButton>
+        <MudButton Href="@($"labels?root={location.Id}")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.QrCode2">@L("Etikett")</MudButton>
+        <MudButton Href="@($"movements?location={location.Id}")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.History">@L("Buchungen")</MudButton>
     </div>
 
     @if (children.Count > 0)
@@ -62,10 +62,10 @@ else
         </div>
     }
 
-    <MudText Typo="Typo.h6" Class="mb-2">Inhalt <span class="mud-text-secondary">· @stock.Count @(stock.Count == 1 ? "Eintrag" : "Einträge") · @stock.Sum(s => s.Quantity) Stück</span></MudText>
+    <MudText Typo="Typo.h6" Class="mb-2">@L("Inhalt") <span class="mud-text-secondary">· @Plural(stock.Count, "{0} Eintrag", "{0} Einträge") · @L("{0} Stück", stock.Sum(s => s.Quantity))</span></MudText>
     @if (stock.Count == 0)
     {
-        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Hier liegt noch nichts.</MudAlert>
+        <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">@L("Hier liegt noch nichts.")</MudAlert>
     }
     else
     {
@@ -83,17 +83,17 @@ else
                                     @Inventory.Describe(v, v.Package?.Name)
                                     @if (item.StorageLocationId != location.Id && item.StorageLocationId is int sub)
                                     {
-                                        <span> · in @(codes.GetValueOrDefault(sub) ?? nodes.First(n => n.Id == sub).Name)</span>
+                                        <span> · @L("in {0}", codes.GetValueOrDefault(sub) ?? nodes.First(n => n.Id == sub).Name)</span>
                                     }
                                 </MudText>
                             </div>
                             <div class="d-flex align-center">
                                 <MudIconButton Icon="@Icons.Material.Filled.Remove" Disabled="@(item.Quantity == 0)" OnClick="() => ChangeAsync(item, -1)"
-                                               aria-label="Eins entnehmen" />
+                                               aria-label="@L("Eins entnehmen")" />
                                 <MudChip T="string" Class="qty-value" Variant="Variant.Outlined"
                                          Color="@(v.IsLowStock ? Color.Error : Color.Default)">@item.Quantity</MudChip>
-                                <MudIconButton Icon="@Icons.Material.Filled.Add" OnClick="() => ChangeAsync(item, +1)" aria-label="Eins hinzufügen" />
-                                <MudTooltip Text="Umbuchen">
+                                <MudIconButton Icon="@Icons.Material.Filled.Add" OnClick="() => ChangeAsync(item, +1)" aria-label="@L("Eins hinzufügen")" />
+                                <MudTooltip Text="@L("Umbuchen")">
                                     <MudIconButton Icon="@Icons.Material.Filled.SwapHoriz" OnClick="() => TransferAsync(item)" Disabled="@(item.Quantity == 0)" />
                                 </MudTooltip>
                             </div>

@@ -4,9 +4,9 @@
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
 
-<PageTitle>Regalansicht · Pinventory</PageTitle>
+<PageTitle>@L("Regalansicht · Pinventory")</PageTitle>
 
-<MudText Typo="Typo.h4" Class="mb-4">Regalansicht</MudText>
+<MudText Typo="Typo.h4" Class="mb-4">@L("Regalansicht")</MudText>
 
 @if (!loaded)
 {
@@ -15,13 +15,13 @@
 else if (racks.Count == 0)
 {
     <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
-        Noch keine Regale angelegt. <MudLink Href="locations">Unter Lagerorte ein Regal anlegen</MudLink> – mit Ebenen und Boxen in einem Schritt.
+        @L("Noch keine Regale angelegt.") <MudLink Href="locations">@L("Unter Lagerorte ein Regal anlegen")</MudLink> @L("– mit Ebenen und Boxen in einem Schritt.")
     </MudAlert>
 }
 else
 {
     <div class="d-flex align-center flex-wrap gap-3 mb-4">
-        <MudSelect T="int" Value="rack?.Id ?? 0" ValueChanged="SelectRack" Label="Regal" Variant="Variant.Outlined"
+        <MudSelect T="int" Value="rack?.Id ?? 0" ValueChanged="SelectRack" Label="@L("Regal")" Variant="Variant.Outlined"
                    Margin="Margin.Dense" Dense="true" Style="min-width: 16rem">
             @foreach (var r in racks)
             {
@@ -29,19 +29,19 @@ else
             }
         </MudSelect>
         <form @onsubmit="JumpAsync" style="min-width: 14rem">
-            <MudTextField @bind-Value="jump" Placeholder="Lagernummer, z.B. 1-02-03" Variant="Variant.Outlined" Margin="Margin.Dense"
+            <MudTextField @bind-Value="jump" Placeholder="@L("Lagernummer, z.B. 1-02-03")" Variant="Variant.Outlined" Margin="Margin.Dense"
                           Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.ArrowForward" OnAdornmentClick="JumpAsync" />
         </form>
         <MudSpacer />
         <div class="d-flex gap-3 align-center rack-legend">
-            <span><span class="rack-swatch rack-ok"></span> belegt</span>
-            <span><span class="rack-swatch rack-low"></span> nachbestellen</span>
-            <span><span class="rack-swatch rack-empty"></span> leer</span>
+            <span><span class="rack-swatch rack-ok"></span> @L("belegt")</span>
+            <span><span class="rack-swatch rack-low"></span> @L("nachbestellen")</span>
+            <span><span class="rack-swatch rack-empty"></span> @L("leer")</span>
         </div>
         @if (rack is not null)
         {
             <MudButton Href="@($"labels?root={rack.Id}")" Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.QrCode2">
-                Etiketten
+                @L("Etiketten")
             </MudButton>
         }
     </div>
@@ -52,7 +52,7 @@ else
             @foreach (var level in levels)
             {
                 var boxes = Lager.Ordered(nodes.Where(n => n.ParentId == level.Id)).ToList();
-                <div class="rack-level">@(level.Number is int n ? $"E {n:00}" : level.Name)</div>
+                <div class="rack-level">@(level.Number is int n ? L("E {0:00}", n) : level.Name)</div>
                 @if (boxes.Count == 0)
                 {
                     @Tile(level, columns)
@@ -70,7 +70,7 @@ else
                 }
             }
         </div>
-        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">Oberste Ebene oben. Klick auf eine Box zeigt Inhalt, Mengen und Umbuchen.</MudText>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">@L("Oberste Ebene oben. Klick auf eine Box zeigt Inhalt, Mengen und Umbuchen.")</MudText>
     }
 }
 
@@ -153,14 +153,14 @@ else
             {
                 <span class="rack-name">@string.Join(", ", i.Titles.Take(2))@(i.Titles.Count > 2 ? " …" : "")</span>
             }
-            <span class="rack-count">@(i.Entries == 0 ? "leer" : $"{i.Entries} {(i.Entries == 1 ? "Teil" : "Teile")} · {i.Pieces} Stk.")</span>
+            <span class="rack-count">@(i.Entries == 0 ? L("leer") : L("{0} {1} · {2} Stk.", i.Entries, (i.Entries == 1 ? L("Teil") : L("Teile")), i.Pieces))</span>
         </a>
     };
 
     private Task JumpAsync()
     {
         var target = Lager.FindByCode(nodes, jump);
-        if (target is null) Snackbar.Add($"Lagernummer „{jump}“ nicht gefunden.", Severity.Warning);
+        if (target is null) Snackbar.Add(L("Lagernummer „{0}“ nicht gefunden.", jump), Severity.Warning);
         else Nav.NavigateTo(LinkOf(target));
         return Task.CompletedTask;
     }

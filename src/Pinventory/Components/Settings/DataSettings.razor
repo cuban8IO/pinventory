@@ -3,34 +3,33 @@
 
 <MudGrid Spacing="4">
     <MudItem xs="12" md="7">
-        <MudText Typo="Typo.h6" Class="mb-1">Datenordner</MudText>
+        <MudText Typo="Typo.h6" Class="mb-1">@L("Datenordner")</MudText>
         <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-            Alles, was Pinventory speichert, liegt in einem Ordner – in Docker unter <code>/data</code>, im LXC-Container unter
+            @L("Alles, was Pinventory speichert, liegt in einem Ordner – in Docker unter") <code>/data</code>@L(", im LXC-Container unter")
             <code>/var/lib/pinventory</code>.
         </MudText>
         <MudSimpleTable Dense="true" Elevation="0" Outlined="true" Class="settings-table">
             <tbody>
-                <tr><td>Ordner</td><td><code>@Paths.DataDirectory</code></td></tr>
-                <tr><td>Datenbank</td><td>@Size(dbSize)</td></tr>
-                <tr><td>Datenblätter und Bilder</td><td>@fileCount Dateien · @Size(fileSize)</td></tr>
-                <tr><td>Inhalt</td><td>@parts Bauteile · @variants Ausführungen · @locations Lagerorte · @projects Projekte</td></tr>
+                <tr><td>@L("Ordner")</td><td><code>@Paths.DataDirectory</code></td></tr>
+                <tr><td>@L("Datenbank")</td><td>@Size(dbSize)</td></tr>
+                <tr><td>@L("Datenblätter und Bilder")</td><td>@L("{0} Dateien", fileCount) · @Size(fileSize)</td></tr>
+                <tr><td>@L("Inhalt")</td><td>@L("{0} Bauteile · {1} Ausführungen · {2} Lagerorte · {3} Projekte", parts, variants, locations, projects)</td></tr>
             </tbody>
         </MudSimpleTable>
     </MudItem>
 
     <MudItem xs="12" md="5">
-        <MudText Typo="Typo.h6" Class="mb-1">Sicherung</MudText>
+        <MudText Typo="Typo.h6" Class="mb-1">@L("Sicherung")</MudText>
         <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-            Lädt eine ZIP-Datei mit Datenbank, Datenblättern, Bildern, Einstellungen und Zertifikat herunter.
-            Sie enthält auch den Mouser-Schlüssel – also sicher aufbewahren.
+            @L("Lädt eine ZIP-Datei mit Datenbank, Datenblättern, Bildern, Einstellungen und Zertifikat herunter. Sie enthält auch den Mouser-Schlüssel – also sicher aufbewahren.")
         </MudText>
         <MudButton Href="api/backup" Target="_blank" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Download">
-            Sicherung herunterladen
+            @L("Sicherung herunterladen")
         </MudButton>
 
-        <MudText Typo="Typo.subtitle2" Class="mt-5 mb-1">Wiederherstellen</MudText>
+        <MudText Typo="Typo.subtitle2" Class="mt-5 mb-1">@L("Wiederherstellen")</MudText>
         <MudText Typo="Typo.body2" Class="mud-text-secondary">
-            App beenden, den Inhalt der ZIP-Datei in den Datenordner entpacken (vorhandene Dateien ersetzen) und die App wieder starten.
+            @L("App beenden, den Inhalt der ZIP-Datei in den Datenordner entpacken (vorhandene Dateien ersetzen) und die App wieder starten.")
         </MudText>
     </MudItem>
 </MudGrid>

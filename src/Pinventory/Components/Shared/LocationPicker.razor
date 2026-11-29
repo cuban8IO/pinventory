@@ -2,15 +2,15 @@
 
 <MudAutocomplete T="int?" @ref="field" Value="Value" ValueChanged="ValueChanged" Label="@Label"
                  SearchFunc="Search" ToStringFunc="PathOf" SelectValueOnTab="true" OpenOnFocus="false" MaxItems="null"
-                 Clearable="true" ResetValueOnEmptyText="true" Placeholder="tippen zum Suchen"
+                 Clearable="true" ResetValueOnEmptyText="true" Placeholder="@L("tippen zum Suchen")"
                  Variant="Variant.Outlined" Margin="Margin" Dense="true"
-                 HelperText="@(Locations.Count == 0 ? "Noch keine Lagerorte angelegt" : HelperText)" />
+                 HelperText="@(Locations.Count == 0 ? L("Noch keine Lagerorte angelegt") : HelperText)" />
 
 @code {
     [Parameter, EditorRequired] public IReadOnlyList<TreeEntry<StorageLocation>> Locations { get; set; } = [];
     [Parameter] public int? Value { get; set; }
     [Parameter] public EventCallback<int?> ValueChanged { get; set; }
-    [Parameter] public string Label { get; set; } = "Lagerort";
+    [Parameter] public string Label { get; set; } = L("Lagerort");
     [Parameter] public string? HelperText { get; set; }
     [Parameter] public Margin Margin { get; set; } = Margin.None;
 

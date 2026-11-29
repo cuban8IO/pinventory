@@ -3,7 +3,7 @@
 
 <MudDialog>
     <TitleContent>
-        <MudText Typo="Typo.h6">Einlagern</MudText>
+        <MudText Typo="Typo.h6">@L("Einlagern")</MudText>
         <MudText Typo="Typo.body2" Class="mud-text-secondary">@Title</MudText>
     </TitleContent>
     <DialogContent>
@@ -13,15 +13,15 @@
                     <LocationPicker @ref="locationField" Locations="Locations" @bind-Value="locationId" />
                 </MudItem>
                 <MudItem xs="12" sm="4">
-                    <MudNumericField T="int" @bind-Value="quantity" Label="Menge" Min="1" Immediate="true" Variant="Variant.Outlined" />
+                    <MudNumericField T="int" @bind-Value="quantity" Label="@L("Menge")" Min="1" Immediate="true" Variant="Variant.Outlined" />
                 </MudItem>
             </MudGrid>
             <button type="submit" hidden></button>
         </form>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(quantity < 1)">Einlagern</MudButton>
+        <MudButton OnClick="() => Dialog.Cancel()">@L("Abbrechen")</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync" Disabled="@(quantity < 1)">@L("Einlagern")</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -49,7 +49,7 @@
             { x => x.DefaultLocationId, defaultLocationId },
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, DefaultFocus = DefaultFocus.None };
-        var dialog = await dialogs.ShowAsync<StockDialog>("Einlagern", parameters, options);
+        var dialog = await dialogs.ShowAsync<StockDialog>(L("Einlagern"), parameters, options);
         var result = await dialog.Result;
         return result is { Canceled: false };
     }

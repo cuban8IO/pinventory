@@ -4,30 +4,30 @@
 
 <MudDialog>
     <TitleContent>
-        <MudText Typo="Typo.h6">Umbuchen</MudText>
+        <MudText Typo="Typo.h6">@L("Umbuchen")</MudText>
         <MudText Typo="Typo.body2" Class="mud-text-secondary">@Title</MudText>
     </TitleContent>
     <DialogContent>
         <MudText Typo="Typo.body2" Class="mb-3">
-            Von <b>@(FromPath ?? "ohne Lagerort")</b> · vorhanden: <b>@Available</b> Stück
+            @L("Von") <b>@(FromPath ?? L("ohne Lagerort"))</b> @L("· vorhanden:") <b>@Available</b> @L("Stück")
         </MudText>
         <MudGrid Spacing="2">
             <MudItem xs="12" sm="8">
-                <LocationPicker @ref="targetField" Locations="Targets" @bind-Value="targetId" Label="Nach" />
+                <LocationPicker @ref="targetField" Locations="Targets" @bind-Value="targetId" Label="@L("Nach")" />
             </MudItem>
             <MudItem xs="12" sm="4">
-                <MudNumericField T="int" @bind-Value="quantity" Label="Menge" Min="1" Max="Available" Immediate="true" Variant="Variant.Outlined" />
+                <MudNumericField T="int" @bind-Value="quantity" Label="@L("Menge")" Min="1" Max="Available" Immediate="true" Variant="Variant.Outlined" />
             </MudItem>
             <MudItem xs="12">
-                <MudTextField @bind-Value="note" Label="Notiz (optional)" Placeholder="z.B. für Projekt Wetterstation" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="note" Label="@L("Notiz (optional)")" Placeholder="@L("z.B. für Projekt Wetterstation")" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
         </MudGrid>
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton OnClick="() => Dialog.Cancel()">@L("Abbrechen")</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.SwapHoriz" OnClick="SaveAsync"
                    Disabled="@(targetId is null || quantity < 1 || quantity > Available)">
-            Umbuchen
+            @L("Umbuchen")
         </MudButton>
     </DialogActions>
 </MudDialog>
@@ -61,7 +61,7 @@
             { x => x.Locations, locations },
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, DefaultFocus = DefaultFocus.None };
-        var dialog = await dialogs.ShowAsync<TransferDialog>("Umbuchen", parameters, options);
+        var dialog = await dialogs.ShowAsync<TransferDialog>(L("Umbuchen"), parameters, options);
         var result = await dialog.Result;
         return result is { Canceled: false };
     }
@@ -80,11 +80,11 @@
         var moved = await Inventory.TransferAsync(db, StockId, targetId, quantity, string.IsNullOrWhiteSpace(note) ? null : note.Trim());
         if (moved == 0)
         {
-            Snackbar.Add("Nichts umgebucht – ist noch Bestand vorhanden?", Severity.Warning);
+            Snackbar.Add(L("Nichts umgebucht – ist noch Bestand vorhanden?"), Severity.Warning);
             return;
         }
         var target = Locations.FirstOrDefault(e => e.Node.Id == targetId)?.Path;
-        Snackbar.Add($"{moved} Stück nach {target} umgebucht.", Severity.Success);
+        Snackbar.Add(L("{0} Stück nach {1} umgebucht.", moved, target), Severity.Success);
         Dialog.Close(DialogResult.Ok(true));
     }
 }

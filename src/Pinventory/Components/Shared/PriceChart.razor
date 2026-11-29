@@ -3,11 +3,11 @@
 
 @if (dates.Count == 0)
 {
-    <MudText Typo="Typo.caption" Class="mud-text-secondary">Noch keine Preise gespeichert.</MudText>
+    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L("Noch keine Preise gespeichert.")</MudText>
 }
 else
 {
-    <svg viewBox="0 0 @W @H" class="price-chart" role="img" aria-label="Preisverlauf">
+    <svg viewBox="0 0 @W @H" class="price-chart" role="img" aria-label="@L("Preisverlauf")">
         @* Gitterlinien mit Preisen *@
         @foreach (var tick in ticks)
         {
@@ -31,7 +31,7 @@ else
                 if (values[i] is decimal p)
                 {
                     <circle cx="@F(X(i))" cy="@F(Y(p))" r="3" fill="@color">
-                        <title>@qty Stk.: @Money(p) am @dates[i].ToLocalTime().ToString("g")</title>
+                        <title>@L("{0} Stk.: {1} am {2:g}", qty, Money(p), dates[i].ToLocalTime())</title>
                     </circle>
                 }
             }
@@ -43,13 +43,13 @@ else
             var (qty, values) = series[s];
             <MudText Typo="Typo.caption">
                 <span class="price-swatch" style="background: @Colors[s % Colors.Length]"></span>
-                ab @qty Stk.: <b>@Money(values.Last(v => v is not null)!.Value)</b>
+                @L("ab {0} Stk.:", qty) <b>@Money(values.Last(v => v is not null)!.Value)</b>
                 @Trend(values)
             </MudText>
         }
         @if (dates.Count == 1)
         {
-            <MudText Typo="Typo.caption" Class="mud-text-secondary">Der Verlauf entsteht mit jeder Aktualisierung (auch nachts automatisch).</MudText>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L("Der Verlauf entsteht mit jeder Aktualisierung (auch nachts automatisch).")</MudText>
         }
     </div>
 }
@@ -60,7 +60,6 @@ else
 
     private const int W = 460, H = 190, Pad = 62, Top = 10, Bottom = 26;
     private static readonly string[] Colors = ["var(--mud-palette-primary)", "var(--mud-palette-secondary)", "var(--mud-palette-tertiary)"];
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
     private List<DateTime> dates = [];
     private List<(int Quantity, List<decimal?> Values)> series = [];
@@ -102,13 +101,13 @@ else
         dates.Count switch { 1 => [0], 2 => [0, 1], _ => [0, dates.Count / 2, dates.Count - 1] };
 
     private string Money(decimal value) =>
-        value.ToString(value < 1 ? "0.000" : "0.00", German) + (Currency is null or "EUR" ? " €" : $" {Currency}");
+        value.ToString(value < 1 ? "0.000" : "0.00", CultureInfo.CurrentCulture) + (Currency is null or "EUR" ? " €" : $" {Currency}");
 
     private string Trend(List<decimal?> values)
     {
         var known = values.OfType<decimal>().ToList();
         if (known.Count < 2 || known[0] == 0) return "";
         var change = (known[^1] - known[0]) / known[0] * 100;
-        return Math.Abs(change) < 0.5m ? "(unverändert)" : $"({(change > 0 ? "+" : "")}{change.ToString("0", German)} %)";
+        return Math.Abs(change) < 0.5m ? L("(unverändert)") : $"({(change > 0 ? "+" : "")}{change.ToString("0", CultureInfo.CurrentCulture)} %)";
     }
 }

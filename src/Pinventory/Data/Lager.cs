@@ -49,7 +49,7 @@ public static partial class Lager
 
     /// <summary>Kurze Beschriftung, z.B. "Ebene 2" – bzw. der Name, wenn es keine Nummer gibt.</summary>
     public static string Label(StorageLocation node) =>
-        node.Number is int n && node.Kind != LocationKind.Ort ? $"{node.Kind} {n}" : node.Name;
+        node.Number is int n && node.Kind != LocationKind.Ort ? $"{EnumText(node.Kind)} {n}" : node.Name;
 
     /// <summary>Lesbare Lage, z.B. "Regal 1 · Ebene 2 · Box 3".</summary>
     public static string Description(IReadOnlyCollection<StorageLocation> nodes, int id)

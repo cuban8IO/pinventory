@@ -3,43 +3,43 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
-<PageTitle>Lagerorte · Pinventory</PageTitle>
+<PageTitle>@L("Lagerorte · Pinventory")</PageTitle>
 
 <div class="d-flex align-center flex-wrap gap-2 mb-1">
-    <MudText Typo="Typo.h4">Lagerorte</MudText>
+    <MudText Typo="Typo.h4">@L("Lagerorte")</MudText>
     <MudSpacer />
-    <MudButton Href="racks" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.GridView">Regalansicht</MudButton>
-    <MudButton Href="labels" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.QrCode2">Etiketten</MudButton>
+    <MudButton Href="racks" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.GridView">@L("Regalansicht")</MudButton>
+    <MudButton Href="labels" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.QrCode2">@L("Etiketten")</MudButton>
 </div>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
-    Regale mit Ebenen und Boxen. Mit Nummern auf jeder Stufe ergibt sich die Lagernummer, z.B. <b>1-02-03</b> = Regal 1, Ebene 2, Box 3.
+    @L("Regale mit Ebenen und Boxen. Mit Nummern auf jeder Stufe ergibt sich die Lagernummer, z.B.") <b>1-02-03</b> @L("= Regal 1, Ebene 2, Box 3.")
 </MudText>
 
 <MudGrid Spacing="3" Class="mb-4">
     @* ---- Regal-Assistent ---- *@
     <MudItem xs="12" lg="6">
         <MudPaper Outlined="true" Class="pa-4" Style="height: 100%">
-            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Regal anlegen</b> <span class="mud-text-secondary">– mit allen Ebenen und Boxen</span></MudText>
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>@L("Regal anlegen")</b> <span class="mud-text-secondary">@L("– mit allen Ebenen und Boxen")</span></MudText>
             <MudGrid Spacing="2">
                 <MudItem xs="4" sm="3">
-                    <MudNumericField T="int" @bind-Value="rackNumber" Label="Regal-Nr." Min="0" Max="999" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudNumericField T="int" @bind-Value="rackNumber" Label="@L("Regal-Nr.")" Min="0" Max="999" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="8" sm="9">
-                    <MudTextField @bind-Value="rackDescription" Label="Beschreibung" Placeholder="z.B. Hauptlager, Projektlager"
+                    <MudTextField @bind-Value="rackDescription" Label="@L("Beschreibung")" Placeholder="@L("z.B. Hauptlager, Projektlager")"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="6">
-                    <MudNumericField T="int" @bind-Value="rackLevels" Label="Ebenen" Min="1" Max="30" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudNumericField T="int" @bind-Value="rackLevels" Label="@L("Ebenen")" Min="1" Max="30" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="6">
-                    <MudNumericField T="int" @bind-Value="rackBoxes" Label="Boxen je Ebene" Min="0" Max="50" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudNumericField T="int" @bind-Value="rackBoxes" Label="@L("Boxen je Ebene")" Min="0" Max="50" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" Class="d-flex align-center gap-3">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateRackAsync">
-                        Regal @rackNumber anlegen
+                        @L("Regal {0} anlegen", rackNumber)
                     </MudButton>
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                        @rackLevels Ebenen × @rackBoxes Boxen → @rackNumber-01-01 … @rackNumber-@rackLevels.ToString("00")-@Math.Max(rackBoxes, 1).ToString("00")
+                        @L("{0} Ebenen × {1} Boxen", rackLevels, rackBoxes) → @rackNumber-01-01 … @rackNumber-@rackLevels.ToString("00")-@Math.Max(rackBoxes, 1).ToString("00")
                     </MudText>
                 </MudItem>
             </MudGrid>
@@ -49,10 +49,10 @@
     @* ---- einzelner Ort ---- *@
     <MudItem xs="12" lg="6">
         <MudPaper Outlined="true" Class="pa-4" Style="height: 100%">
-            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>Einzelnen Lagerort anlegen</b></MudText>
+            <MudText Typo="Typo.subtitle1" Class="mb-2"><b>@L("Einzelnen Lagerort anlegen")</b></MudText>
             <MudGrid Spacing="2">
                 <MudItem xs="12" sm="7">
-                    <MudSelect T="int?" Value="newParentId" ValueChanged="OnNewParentChanged" Label="unterhalb von" Placeholder="oberste Ebene"
+                    <MudSelect T="int?" Value="newParentId" ValueChanged="OnNewParentChanged" Label="@L("unterhalb von")" Placeholder="@L("oberste Ebene")"
                                Variant="Variant.Outlined" Margin="Margin.Dense" Clearable="true" Dense="true" ToStringFunc="PathOf">
                         @foreach (var e in entries)
                         {
@@ -63,23 +63,23 @@
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="6" sm="3">
-                    <MudSelect T="LocationKind" @bind-Value="newKind" Label="Art" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
+                    <MudSelect T="LocationKind" @bind-Value="newKind" ToStringFunc="@(k => EnumText(k))" Label="@L("Art")" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true">
                         @foreach (var k in Enum.GetValues<LocationKind>())
                         {
-                            <MudSelectItem T="LocationKind" Value="k">@k</MudSelectItem>
+                            <MudSelectItem T="LocationKind" Value="k">@EnumText(k)</MudSelectItem>
                         }
                     </MudSelect>
                 </MudItem>
                 <MudItem xs="6" sm="2">
-                    <MudNumericField T="int?" @bind-Value="newNumber" Label="Nr." Min="0" Max="999" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                    <MudNumericField T="int?" @bind-Value="newNumber" Label="@L("Nr.")" Min="0" Max="999" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
                 <MudItem xs="12" sm="9">
-                    <MudTextField @bind-Value="newName" Label="Name" Placeholder="@(newNumber is int n ? $"{newKind} {n}" : "z.B. Schublade Werkbank")"
+                    <MudTextField @bind-Value="newName" Label="@L("Name")" Placeholder="@(newNumber is int n ? $"{EnumText(newKind)} {n}" : L("z.B. Schublade Werkbank"))"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" OnKeyDown="OnNewKeyDown" />
                 </MudItem>
                 <MudItem xs="12" sm="3" Class="d-flex align-center">
                     <MudButton Variant="Variant.Outlined" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Filled.Add" OnClick="AddAsync">
-                        Anlegen
+                        @L("Anlegen")
                     </MudButton>
                 </MudItem>
             </MudGrid>
@@ -89,18 +89,18 @@
 
 @if (entries.Count == 0)
 {
-    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Noch keine Lagerorte – leg oben dein erstes Regal an.</MudAlert>
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">@L("Noch keine Lagerorte – leg oben dein erstes Regal an.")</MudAlert>
 }
 else
 {
     <MudSimpleTable Dense="true" Hover="true" Outlined="true" Elevation="0">
         <thead>
             <tr>
-                <th>Lagernummer</th>
-                <th>Name</th>
-                <th>Art</th>
-                <th>Beschreibung</th>
-                <th style="text-align: right">Bauteile</th>
+                <th>@L("Lagernummer")</th>
+                <th>@L("Name")</th>
+                <th>@L("Art")</th>
+                <th>@L("Beschreibung")</th>
+                <th style="text-align: right">@L("Bauteile")</th>
                 <th style="width: 1%"></th>
             </tr>
         </thead>
@@ -113,16 +113,16 @@ else
                     <tr>
                         <td colspan="5">
                             <div class="d-flex flex-wrap gap-2">
-                                <MudNumericField T="int?" @bind-Value="editNumber" Label="Nr." Min="0" Max="999" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 6rem" />
-                                <MudSelect T="LocationKind" @bind-Value="editKind" Label="Art" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="width: 8rem">
+                                <MudNumericField T="int?" @bind-Value="editNumber" Label="@L("Nr.")" Min="0" Max="999" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 6rem" />
+                                <MudSelect T="LocationKind" @bind-Value="editKind" ToStringFunc="@(k => EnumText(k))" Label="@L("Art")" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="width: 8rem">
                                     @foreach (var k in Enum.GetValues<LocationKind>())
                                     {
-                                        <MudSelectItem T="LocationKind" Value="k">@k</MudSelectItem>
+                                        <MudSelectItem T="LocationKind" Value="k">@EnumText(k)</MudSelectItem>
                                     }
                                 </MudSelect>
-                                <MudTextField @bind-Value="editName" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 12rem" AutoFocus="true" />
-                                <MudTextField @bind-Value="editDescription" Label="Beschreibung" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 14rem" />
-                                <MudSelect T="int?" @bind-Value="editParentId" Label="unterhalb von" Placeholder="oberste Ebene" Variant="Variant.Outlined"
+                                <MudTextField @bind-Value="editName" Label="@L("Name")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 12rem" AutoFocus="true" />
+                                <MudTextField @bind-Value="editDescription" Label="@L("Beschreibung")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 14rem" />
+                                <MudSelect T="int?" @bind-Value="editParentId" Label="@L("unterhalb von")" Placeholder="@L("oberste Ebene")" Variant="Variant.Outlined"
                                            Margin="Margin.Dense" Clearable="true" Dense="true" ToStringFunc="PathOf" Style="min-width: 16rem">
                                     @foreach (var p in entries.Where(x => !editExcluded.Contains(x.Node.Id)))
                                     {
@@ -134,8 +134,8 @@ else
                             </div>
                         </td>
                         <td style="white-space: nowrap">
-                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" OnClick="SaveEditAsync" aria-label="Speichern" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="() => editId = null" aria-label="Abbrechen" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" OnClick="SaveEditAsync" aria-label="@L("Speichern")" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="() => editId = null" aria-label="@L("Abbrechen")" />
                         </td>
                     </tr>
                 }
@@ -158,7 +158,7 @@ else
                                 <MudLink Href="@($"locations/{node.Id}")" Typo="@(e.Depth == 0 ? Typo.subtitle2 : Typo.body2)">@node.Name</MudLink>
                             </div>
                         </td>
-                        <td><MudText Typo="Typo.body2" Class="mud-text-secondary">@node.Kind</MudText></td>
+                        <td><MudText Typo="Typo.body2" Class="mud-text-secondary">@EnumText(node.Kind)</MudText></td>
                         <td><MudText Typo="Typo.body2" Class="mud-text-secondary">@node.Description</MudText></td>
                         <td style="text-align: right">
                             @if (total > 0)
@@ -169,23 +169,23 @@ else
                         <td style="white-space: nowrap">
                             @if (node.Kind == LocationKind.Regal)
                             {
-                                <MudTooltip Text="Regalansicht">
+                                <MudTooltip Text="@L("Regalansicht")">
                                     <MudIconButton Icon="@Icons.Material.Filled.GridView" Size="Size.Small" Href="@($"racks/{node.Id}")" />
                                 </MudTooltip>
                             }
-                            <MudTooltip Text="Etiketten (QR-Codes) drucken">
+                            <MudTooltip Text="@L("Etiketten (QR-Codes) drucken")">
                                 <MudIconButton Icon="@Icons.Material.Filled.QrCode2" Size="Size.Small" Href="@($"labels?root={node.Id}")" />
                             </MudTooltip>
-                            <MudTooltip Text="Hier einlagern (Schnellerfassung)">
+                            <MudTooltip Text="@L("Hier einlagern (Schnellerfassung)")">
                                 <MudIconButton Icon="@Icons.Material.Filled.Bolt" Size="Size.Small" Color="Color.Primary" Href="@($"parts/quick?location={node.Id}")" />
                             </MudTooltip>
-                            <MudTooltip Text="Unterebene anlegen">
+                            <MudTooltip Text="@L("Unterebene anlegen")">
                                 <MudIconButton Icon="@Icons.Material.Filled.CreateNewFolder" Size="Size.Small" OnClick="() => OnNewParentChanged(node.Id)" />
                             </MudTooltip>
-                            <MudTooltip Text="Bearbeiten">
+                            <MudTooltip Text="@L("Bearbeiten")">
                                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => StartEdit(node)" />
                             </MudTooltip>
-                            <MudTooltip Text="Löschen">
+                            <MudTooltip Text="@L("Löschen")">
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteAsync(node)" />
                             </MudTooltip>
                         </td>
@@ -270,48 +270,48 @@ else
     {
         if (NumberTaken(null, rackNumber, null))
         {
-            Snackbar.Add($"Regal {rackNumber} gibt es schon.", Severity.Warning);
+            Snackbar.Add(L("Regal {0} gibt es schon.", rackNumber), Severity.Warning);
             return;
         }
 
         await using var db = await DbFactory.CreateDbContextAsync();
         var rack = new StorageLocation
         {
-            Kind = LocationKind.Regal, Number = rackNumber, Name = $"Regal {rackNumber}",
+            Kind = LocationKind.Regal, Number = rackNumber, Name = L("Regal {0}", rackNumber),
             Description = string.IsNullOrWhiteSpace(rackDescription) ? null : rackDescription.Trim(),
         };
         for (var level = 1; level <= rackLevels; level++)
         {
-            var ebene = new StorageLocation { Kind = LocationKind.Ebene, Number = level, Name = $"Ebene {level}" };
+            var ebene = new StorageLocation { Kind = LocationKind.Ebene, Number = level, Name = L("Ebene {0}", level) };
             for (var box = 1; box <= rackBoxes; box++)
-                ebene.Children.Add(new StorageLocation { Kind = LocationKind.Box, Number = box, Name = $"Box {box}" });
+                ebene.Children.Add(new StorageLocation { Kind = LocationKind.Box, Number = box, Name = L("Box {0}", box) });
             rack.Children.Add(ebene);
         }
         db.StorageLocations.Add(rack);
         await db.SaveChangesAsync();
-        Snackbar.Add($"Regal {rackNumber} mit {rackLevels} Ebenen und {rackLevels * rackBoxes} Boxen angelegt.", Severity.Success);
+        Snackbar.Add(L("Regal {0} mit {1} Ebenen und {2} Boxen angelegt.", rackNumber, rackLevels, rackLevels * rackBoxes), Severity.Success);
         rackDescription = null;
         await LoadAsync();
     }
 
     private async Task AddAsync()
     {
-        var name = string.IsNullOrWhiteSpace(newName) ? (newNumber is int n ? $"{newKind} {n}" : null) : newName.Trim();
+        var name = string.IsNullOrWhiteSpace(newName) ? (newNumber is int n ? $"{EnumText(newKind)} {n}" : null) : newName.Trim();
         if (name is null)
         {
-            Snackbar.Add("Bitte einen Namen oder eine Nummer angeben.", Severity.Warning);
+            Snackbar.Add(L("Bitte einen Namen oder eine Nummer angeben."), Severity.Warning);
             return;
         }
         if (NumberTaken(newParentId, newNumber, null))
         {
-            Snackbar.Add($"Die Nummer {newNumber} ist auf dieser Ebene schon vergeben.", Severity.Warning);
+            Snackbar.Add(L("Die Nummer {0} ist auf dieser Ebene schon vergeben.", newNumber), Severity.Warning);
             return;
         }
 
         await using var db = await DbFactory.CreateDbContextAsync();
         db.StorageLocations.Add(new StorageLocation { Name = name, ParentId = newParentId, Kind = newKind, Number = newNumber });
         await db.SaveChangesAsync();
-        Snackbar.Add($"\"{name}\" angelegt.", Severity.Success);
+        Snackbar.Add(L("\"{0}\" angelegt.", name), Severity.Success);
         await LoadAsync();
         OnNewParentChanged(newParentId);
     }
@@ -333,12 +333,12 @@ else
         var name = editName.Trim();
         if (name.Length == 0)
         {
-            Snackbar.Add("Name darf nicht leer sein.", Severity.Warning);
+            Snackbar.Add(L("Name darf nicht leer sein."), Severity.Warning);
             return;
         }
         if (NumberTaken(editParentId, editNumber, editId))
         {
-            Snackbar.Add($"Die Nummer {editNumber} ist auf dieser Ebene schon vergeben.", Severity.Warning);
+            Snackbar.Add(L("Die Nummer {0} ist auf dieser Ebene schon vergeben.", editNumber), Severity.Warning);
             return;
         }
 
@@ -361,9 +361,9 @@ else
     {
         var subtree = Tree.SelfAndDescendants(nodes, node.Id);
         var count = subtree.Sum(i => directCounts.GetValueOrDefault(i));
-        var message = $"\"{node.Name}\"{(subtree.Count > 1 ? $" mit {subtree.Count - 1} Unterorten" : "")} löschen?"
-                      + (count > 0 ? $" {count} Bestandseinträge verlieren ihren Lagerort." : "");
-        var confirmed = await Dialogs.ShowMessageBoxAsync("Lagerort löschen", message, yesText: "Löschen", cancelText: "Abbrechen");
+        var message = L("\"{0}\"{1} löschen?", node.Name, (subtree.Count > 1 ? L(" mit {0} Unterorten", subtree.Count - 1) : ""))
+                      + (count > 0 ? L(" {0} Bestandseinträge verlieren ihren Lagerort.", count) : "");
+        var confirmed = await Dialogs.ShowMessageBoxAsync(L("Lagerort löschen"), message, yesText: L("Löschen"), cancelText: L("Abbrechen"));
         if (confirmed != true) return;
 
         await using var db = await DbFactory.CreateDbContextAsync();
@@ -372,6 +372,6 @@ else
         foreach (var id in ordered)
             await db.StorageLocations.Where(l => l.Id == id).ExecuteDeleteAsync();
         await LoadAsync();
-        Snackbar.Add($"\"{node.Name}\" gelöscht.", Severity.Info);
+        Snackbar.Add(L("\"{0}\" gelöscht.", node.Name), Severity.Info);
     }
 }

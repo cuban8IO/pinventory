@@ -145,7 +145,7 @@ public static class Inventory
     public static string Describe(PartVariant v, string? packageName)
     {
         var maker = string.Join(" ", new[] { v.Manufacturer, v.PartNumber }.Where(s => !string.IsNullOrWhiteSpace(s)));
-        var package = string.IsNullOrWhiteSpace(packageName) ? "ohne Bauform" : packageName;
+        var package = string.IsNullOrWhiteSpace(packageName) ? L("ohne Bauform") : packageName;
         return maker.Length == 0 ? package : $"{package} · {maker}";
     }
 }

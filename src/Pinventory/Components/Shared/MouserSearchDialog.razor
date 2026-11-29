@@ -5,16 +5,16 @@
     <TitleContent>
         <div class="d-flex align-center gap-2">
             <MudIcon Icon="@Icons.Material.Filled.TravelExplore" Color="Color.Primary" />
-            <MudText Typo="Typo.h6">Bei Mouser suchen</MudText>
+            <MudText Typo="Typo.h6">@L("Bei Mouser suchen")</MudText>
         </div>
     </TitleContent>
     <DialogContent>
         <MudTextField T="string" @ref="queryField" Value="query" ValueChanged="v => query = v ?? string.Empty" Immediate="true"
-                      Placeholder="Teilenummer oder Stichwort, z.B. 74hc165" Variant="Variant.Outlined" Margin="Margin.Dense"
+                      Placeholder="@L("Teilenummer oder Stichwort, z.B. 74hc165")" Variant="Variant.Outlined" Margin="Margin.Dense"
                       Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.Search" OnAdornmentClick="SearchAsync"
                       OnKeyDown="OnKeyDown" autocomplete="off" AutoFocus="true" Class="mouser-query" />
         <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-1 mb-2">
-            <kbd>Enter</kbd> suchen / übernehmen · <kbd>↑</kbd><kbd>↓</kbd> Treffer wählen · <kbd>Esc</kbd> abbrechen
+            <kbd>Enter</kbd> @L("suchen / übernehmen ·") <kbd>↑</kbd><kbd>↓</kbd> @L("Treffer wählen ·") <kbd>Esc</kbd> @L("abbrechen")
         </MudText>
 
         @if (loading)
@@ -33,7 +33,7 @@
         @if (parts.Count > 0)
         {
             <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                @parts.Count von @total Treffern@(total > parts.Count ? " – für weniger Treffer genauer suchen" : "")
+                @L("{0} von {1} Treffern", parts.Count, total)@(total > parts.Count ? L(" – für weniger Treffer genauer suchen") : "")
             </MudText>
             <div class="mouser-results">
                 @for (var i = 0; i < parts.Count; i++)
@@ -71,7 +71,7 @@
                         </div>
                         @if (!string.IsNullOrEmpty(p.ProductUrl))
                         {
-                            <MudTooltip Text="Bei Mouser öffnen">
+                            <MudTooltip Text="@L("Bei Mouser öffnen")">
                                 <MudIconButton Icon="@Icons.Material.Filled.OpenInNew" Size="Size.Small" Href="@p.ProductUrl" Target="_blank"
                                                tabindex="-1" @onclick:stopPropagation="true" />
                             </MudTooltip>
@@ -82,9 +82,9 @@
         }
     </DialogContent>
     <DialogActions>
-        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
+        <MudButton OnClick="() => Dialog.Cancel()">@L("Abbrechen")</MudButton>
         <MudButton Variant="Variant.Filled" Color="Color.Primary" Disabled="@(parts.Count == 0)" OnClick="() => Pick(selected)">
-            Übernehmen
+            @L("Übernehmen")
         </MudButton>
     </DialogActions>
 </MudDialog>
@@ -120,7 +120,7 @@
             MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true, CloseButton = true,
             DefaultFocus = DefaultFocus.None,
         };
-        var dialog = await dialogs.ShowAsync<MouserSearchDialog>("Bei Mouser suchen", parameters, options);
+        var dialog = await dialogs.ShowAsync<MouserSearchDialog>(L("Bei Mouser suchen"), parameters, options);
         var result = await dialog.Result;
         return result is { Canceled: false, Data: MouserPart part } ? part : null;
     }
