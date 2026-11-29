@@ -3,18 +3,18 @@
 
 @if (Part.Variants.Count == 0)
 {
-    <MudText Typo="Typo.body2" Class="mud-text-secondary pa-2">Noch keine Ausführung angelegt.</MudText>
+    <MudText Typo="Typo.body2" Class="mud-text-secondary pa-2">@L("Noch keine Ausführung angelegt.")</MudText>
 }
 else
 {
     <MudSimpleTable Dense="true" Hover="true" Elevation="0" Outlined="@(!Compact)" Class="stock-table">
         <thead>
             <tr>
-                <th>Bauform</th>
-                <th>Hersteller · Teilenummer</th>
-                <th>Mouser</th>
-                <th>Lagerort</th>
-                <th style="text-align: right">Menge</th>
+                <th>@L("Bauform")</th>
+                <th>@L("Hersteller · Teilenummer")</th>
+                <th>@L("Mouser")</th>
+                <th>@L("Lagerort")</th>
+                <th style="text-align: right">@L("Menge")</th>
                 @if (HasStockActions)
                 {
                     <th style="width: 1%"></th>
@@ -42,7 +42,7 @@ else
                                     <b>@PackageName(v)</b>
                                     @if (v.IsLowStock)
                                     {
-                                        <MudTooltip Text="@($"Mindestbestand {v.MinQuantity} unterschritten")">
+                                        <MudTooltip Text="@(L("Mindestbestand {0} unterschritten", v.MinQuantity))">
                                             <MudChip T="string" Size="Size.Small" Color="Color.Error" Class="ma-0">min @v.MinQuantity</MudChip>
                                         </MudTooltip>
                                     }
@@ -60,7 +60,7 @@ else
                                 }
                                 @if (v.DatasheetFile is not null || !string.IsNullOrEmpty(v.DatasheetUrl))
                                 {
-                                    <MudTooltip Text="@(v.DatasheetFile is not null ? "Datenblatt öffnen (lokal)" : "Datenblatt öffnen")">
+                                    <MudTooltip Text="@(v.DatasheetFile is not null ? L("Datenblatt öffnen (lokal)") : L("Datenblatt öffnen"))">
                                         <MudIconButton Icon="@Icons.Material.Filled.Description" Size="Size.Small"
                                                        Href="@(v.DatasheetFile is { } f ? FileStore.Url(f) : v.DatasheetUrl)" Target="_blank"
                                                        @onclick:stopPropagation="true" />
@@ -71,14 +71,14 @@ else
                                     <div class="d-flex gap-1">
                                         @if (AddStock.HasDelegate)
                                         {
-                                            <MudTooltip Text="Einlagern (andere Menge oder anderer Lagerort)">
+                                            <MudTooltip Text="@L("Einlagern (andere Menge oder anderer Lagerort)")">
                                                 <MudIconButton Icon="@Icons.Material.Filled.MoveToInbox" Size="Size.Small" Color="Color.Primary"
                                                                OnClick="() => AddStock.InvokeAsync(v)" />
                                             </MudTooltip>
                                         }
                                         @if (EditVariant.HasDelegate)
                                         {
-                                            <MudTooltip Text="Ausführung bearbeiten">
+                                            <MudTooltip Text="@L("Ausführung bearbeiten")">
                                                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditVariant.InvokeAsync(v)" />
                                             </MudTooltip>
                                         }
@@ -97,7 +97,7 @@ else
                         <td>
                             @if (s is null)
                             {
-                                <MudText Typo="Typo.body2" Class="mud-text-secondary">kein Bestand</MudText>
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L("kein Bestand")</MudText>
                             }
                             else if (s.StorageLocationId is int lid)
                             {
@@ -105,7 +105,7 @@ else
                             }
                             else
                             {
-                                <MudText Typo="Typo.body2" Class="mud-text-secondary">ohne Lagerort</MudText>
+                                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L("ohne Lagerort")</MudText>
                             }
                         </td>
                         <td style="text-align: right; white-space: nowrap">
@@ -113,10 +113,10 @@ else
                             {
                                 <div class="d-inline-flex align-center" @onclick:stopPropagation="true">
                                     <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small" Disabled="@(s.Quantity == 0)"
-                                                   OnClick="() => ChangeAsync(s, -1)" aria-label="Eins entnehmen" />
+                                                   OnClick="() => ChangeAsync(s, -1)" aria-label="@L("Eins entnehmen")" />
                                     <MudChip T="string" Size="Size.Small" Class="qty-value" Variant="Variant.Outlined">@s.Quantity</MudChip>
                                     <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small"
-                                                   OnClick="() => ChangeAsync(s, +1)" aria-label="Eins hinzufügen" />
+                                                   OnClick="() => ChangeAsync(s, +1)" aria-label="@L("Eins hinzufügen")" />
                                 </div>
                             }
                         </td>
@@ -125,13 +125,13 @@ else
                             <td style="white-space: nowrap">
                                 @if (s is not null && Transfer.HasDelegate && s.Quantity > 0)
                                 {
-                                    <MudTooltip Text="Umbuchen">
+                                    <MudTooltip Text="@L("Umbuchen")">
                                         <MudIconButton Icon="@Icons.Material.Filled.SwapHoriz" Size="Size.Small" OnClick="() => Transfer.InvokeAsync(s)" />
                                     </MudTooltip>
                                 }
                                 @if (s is not null && DeleteStock.HasDelegate)
                                 {
-                                    <MudTooltip Text="Bestandseintrag entfernen">
+                                    <MudTooltip Text="@L("Bestandseintrag entfernen")">
                                         <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="() => DeleteStock.InvokeAsync(s)" />
                                     </MudTooltip>
                                 }
@@ -169,7 +169,7 @@ else
             StringComparer.CurrentCultureIgnoreCase).ToList();
 
     private string PackageName(PartVariant v) =>
-        v.PackageId is int id && PackageNames.TryGetValue(id, out var name) ? name : "ohne Bauform";
+        v.PackageId is int id && PackageNames.TryGetValue(id, out var name) ? name : L("ohne Bauform");
 
     public static string MouserUrl(string mouserPartNumber) =>
         $"https://www.mouser.de/ProductDetail/{Uri.EscapeDataString(mouserPartNumber)}";

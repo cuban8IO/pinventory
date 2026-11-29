@@ -6,56 +6,56 @@
         <div class="d-flex align-center gap-3 mb-3">
             <MudIcon Icon="@Icons.Material.Filled.Memory" Color="Color.Primary" Style="font-size: 3rem" />
             <div>
-                <MudText Typo="Typo.h5"><b>Pinventory</b></MudText>
-                <MudText Typo="Typo.body2" Class="mud-text-secondary">Lagerverwaltung für Elektronik-Bauteile</MudText>
+                <MudText Typo="Typo.h5"><b>@L("Pinventory")</b></MudText>
+                <MudText Typo="Typo.body2" Class="mud-text-secondary">@L("Lagerverwaltung für Elektronik-Bauteile")</MudText>
             </div>
         </div>
         <MudSimpleTable Dense="true" Elevation="0" Outlined="true" Class="settings-table">
             <tbody>
                 <tr>
-                    <td>Version</td>
+                    <td>@L("Version")</td>
                     <td>
                         <b>@AppInfo.Version</b>
                         @if (AppInfo.IsDevBuild)
                         {
-                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined" Class="ml-1">Dev-Build</MudChip>
+                            <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined" Class="ml-1">@L("Dev-Build")</MudChip>
                         }
                     </td>
                 </tr>
                 @if (AppInfo.Commit is { } commit)
                 {
-                    <tr><td>Commit</td><td><MudLink Href="@($"{AppInfo.RepositoryUrl}/commit/{commit}")" Target="_blank"><code>@commit</code></MudLink></td></tr>
+                    <tr><td>@L("Commit")</td><td><MudLink Href="@($"{AppInfo.RepositoryUrl}/commit/{commit}")" Target="_blank"><code>@commit</code></MudLink></td></tr>
                 }
                 @if (AppInfo.BuildDate is { } built)
                 {
-                    <tr><td>Erstellt</td><td>@built.ToLocalTime().ToString("g")</td></tr>
+                    <tr><td>@L("Erstellt")</td><td>@built.ToLocalTime().ToString("g")</td></tr>
                 }
-                <tr><td>Betrieb</td><td>@DeploymentName</td></tr>
-                <tr><td>Laufzeit</td><td>@AppInfo.Runtime</td></tr>
-                <tr><td>System</td><td>@AppInfo.OperatingSystem</td></tr>
+                <tr><td>@L("Betrieb")</td><td>@DeploymentName</td></tr>
+                <tr><td>@L("Laufzeit")</td><td>@AppInfo.Runtime</td></tr>
+                <tr><td>@L("System")</td><td>@AppInfo.OperatingSystem</td></tr>
             </tbody>
         </MudSimpleTable>
         <div class="d-flex flex-wrap gap-2 mt-3">
-            <MudButton Href="@AppInfo.Website" Target="_blank" Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Public">Website</MudButton>
-            <MudButton Href="@AppInfo.RepositoryUrl" Target="_blank" Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Custom.Brands.GitHub">GitHub</MudButton>
-            <MudButton Href="@($"{AppInfo.RepositoryUrl}/issues")" Target="_blank" Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.BugReport">Fehler melden</MudButton>
+            <MudButton Href="@AppInfo.Website" Target="_blank" Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Public">@L("Website")</MudButton>
+            <MudButton Href="@AppInfo.RepositoryUrl" Target="_blank" Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Custom.Brands.GitHub">@L("GitHub")</MudButton>
+            <MudButton Href="@($"{AppInfo.RepositoryUrl}/issues")" Target="_blank" Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.BugReport">@L("Fehler melden")</MudButton>
         </div>
     </MudItem>
 
     <MudItem xs="12" md="7">
         <div class="d-flex align-center gap-2 mb-2">
-            <MudText Typo="Typo.h6">Updates</MudText>
+            <MudText Typo="Typo.h6">@L("Updates")</MudText>
             <MudSpacer />
             <MudButton Size="Size.Small" Variant="Variant.Text" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Refresh"
                        OnClick="() => CheckAsync(true)" Disabled="checking">
-                @(checking ? "Prüfe …" : "Jetzt prüfen")
+                @(checking ? L("Prüfe …") : L("Jetzt prüfen"))
             </MudButton>
         </div>
 
         @if (!checkEnabled && status is null)
         {
             <MudAlert Severity="Severity.Normal" Variant="Variant.Outlined" Dense="true">
-                Die automatische Suche nach Updates ist ausgeschaltet (Reiter „Allgemein“). „Jetzt prüfen“ fragt einmalig bei GitHub nach.
+                @L("Die automatische Suche nach Updates ist ausgeschaltet (Reiter „Allgemein“). „Jetzt prüfen“ fragt einmalig bei GitHub nach.")
             </MudAlert>
         }
         else if (checking && status is null)
@@ -64,51 +64,51 @@
         }
         else if (status is { Error: not null })
         {
-            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">GitHub ist gerade nicht erreichbar – später erneut versuchen.</MudAlert>
+            <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Dense="true">@L("GitHub ist gerade nicht erreichbar – später erneut versuchen.")</MudAlert>
         }
         else if (status is not null)
         {
             @if (status.Latest is null)
             {
-                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">Es gibt noch keine veröffentlichte Version.</MudAlert>
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined" Dense="true">@L("Es gibt noch keine veröffentlichte Version.")</MudAlert>
             }
             else if (status.UpdateAvailable)
             {
                 <MudAlert Severity="Severity.Success" Variant="Variant.Filled" Dense="true" Class="mb-3">
-                    Version <b>@status.Latest.Version</b> ist verfügbar (installiert: @AppInfo.Version).
+                    @((MarkupString)L("Version <b>{0}</b> ist verfügbar (installiert: {1}).", status.Latest.Version, AppInfo.Version))
                 </MudAlert>
             }
             else
             {
                 <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Dense="true" Class="mb-3">
                     @(AppInfo.IsDevBuild
-                        ? $"Du nutzt einen Dev-Build. Neueste stabile Version: {status.Latest.Version}."
-                        : "Pinventory ist auf dem neuesten Stand.")
+                        ? L("Du nutzt einen Dev-Build. Neueste stabile Version: {0}.", status.Latest.Version)
+                        : L("Pinventory ist auf dem neuesten Stand."))
                 </MudAlert>
             }
 
             @if (status.UpdateAvailable || AppInfo.IsDevBuild)
             {
-                <MudText Typo="Typo.subtitle2" Class="mb-1">So aktualisierst du</MudText>
+                <MudText Typo="Typo.subtitle2" Class="mb-1">@L("So aktualisierst du")</MudText>
                 <pre class="update-command">@UpdateCommand(dev: false)</pre>
             }
 
             @if (status.UpdateAvailable && status.Latest is { } latest)
             {
                 <MudExpansionPanels Outlined="true" Dense="true" Class="mt-3">
-                    <MudExpansionPanel Text="@($"Neu in {latest.Version}")">
+                    <MudExpansionPanel Text="@(L("Neu in {0}", latest.Version))">
                         <div class="markdown">@((MarkupString)Changelog.ToHtml(latest.Notes))</div>
-                        <MudLink Href="@latest.Url" Target="_blank">Release auf GitHub</MudLink>
+                        <MudLink Href="@latest.Url" Target="_blank">@L("Release auf GitHub")</MudLink>
                     </MudExpansionPanel>
                 </MudExpansionPanels>
             }
 
             @if (status.Dev is { } dev)
             {
-                <MudText Typo="Typo.subtitle2" Class="mt-4 mb-1">Dev-Build</MudText>
+                <MudText Typo="Typo.subtitle2" Class="mt-4 mb-1">@L("Dev-Build")</MudText>
                 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-1">
-                    Der aktuelle Entwicklungsstand@(dev.PublishedAt is { } p ? $" vom {p.ToLocalTime():g}" : "") – neue Funktionen zuerst, aber
-                    weniger getestet. Vorher eine Sicherung anlegen.
+                    @(dev.PublishedAt is { } p ? L("Der aktuelle Entwicklungsstand vom {0:g} – neue Funktionen zuerst, aber", p.ToLocalTime()) : L("Der aktuelle Entwicklungsstand – neue Funktionen zuerst, aber"))
+                    @L("weniger getestet. Vorher eine Sicherung anlegen.")
                 </MudText>
                 <pre class="update-command">@UpdateCommand(dev: true)</pre>
             }
@@ -117,7 +117,7 @@
 
     <MudItem xs="12">
         <MudDivider Class="mb-4" />
-        <MudText Typo="Typo.h6" Class="mb-2">Changelog</MudText>
+        <MudText Typo="Typo.h6" Class="mb-2">@L("Changelog")</MudText>
         <div class="markdown changelog">@((MarkupString)Changelog.Html)</div>
     </MudItem>
 </MudGrid>
@@ -130,8 +130,8 @@
     private static string DeploymentName => AppInfo.Deployment switch
     {
         "docker" => "Docker-Container",
-        "lxc" => "LXC-Container / Linux-Dienst",
-        _ => "manuell gestartet",
+        "lxc" => L("LXC-Container / Linux-Dienst"),
+        _ => L("manuell gestartet"),
     };
 
     protected override async Task OnInitializedAsync()

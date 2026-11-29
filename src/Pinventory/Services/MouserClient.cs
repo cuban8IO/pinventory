@@ -59,7 +59,6 @@ public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> option
     private static readonly ConcurrentDictionary<string, (DateTime Time, MouserSearchResult Result)> Cache = new();
     private static readonly TimeSpan CacheDuration = TimeSpan.FromDays(1);
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
     // Drosselung: höchstens 30 Abfragen je 60 Sekunden – gilt für alle Instanzen gemeinsam.
     private const int RequestsPerMinute = 30;
@@ -72,7 +71,7 @@ public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> option
     public Task<MouserSearchResult> SearchAsync(string keyword, int records = 25, CancellationToken ct = default)
     {
         keyword = keyword.Trim();
-        if (keyword.Length < 2) return Task.FromResult(MouserSearchResult.Fail("Bitte mindestens 2 Zeichen eingeben."));
+        if (keyword.Length < 2) return Task.FromResult(MouserSearchResult.Fail(L("Bitte mindestens 2 Zeichen eingeben.")));
         var body = new
         {
             SearchByKeywordRequest = new
@@ -113,7 +112,7 @@ public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> option
         string? apiKey = null)
     {
         apiKey ??= options.CurrentValue.ApiKey;
-        if (string.IsNullOrWhiteSpace(apiKey)) return MouserSearchResult.Fail("Kein Mouser-API-Schlüssel hinterlegt (Einstellungen → Mouser).");
+        if (string.IsNullOrWhiteSpace(apiKey)) return MouserSearchResult.Fail(L("Kein Mouser-API-Schlüssel hinterlegt (Einstellungen → Mouser)."));
         if (cacheKey is not null && Cache.TryGetValue(cacheKey, out var cached) && DateTime.UtcNow - cached.Time < CacheDuration)
             return cached.Result;
 
@@ -128,7 +127,7 @@ public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> option
                 raw.Length > 4000 ? raw[..4000] + " …" : raw);
 
             if (!response.IsSuccessStatusCode)
-                return MouserSearchResult.Fail($"Mouser antwortet mit Fehler {(int)response.StatusCode}.");
+                return MouserSearchResult.Fail(L("Mouser antwortet mit Fehler {0}.", (int)response.StatusCode));
 
             var dto = JsonSerializer.Deserialize<ResponseDto>(raw, Json);
             var error = dto?.Errors?.FirstOrDefault(e => !string.IsNullOrWhiteSpace(e.Message))?.Message;
@@ -149,7 +148,7 @@ public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> option
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or JsonException)
         {
             logger.LogWarning("Mouser-Abfrage fehlgeschlagen: {Message}", ex.Message);
-            return MouserSearchResult.Fail("Mouser ist gerade nicht erreichbar.");
+            return MouserSearchResult.Fail(L("Mouser ist gerade nicht erreichbar."));
         }
     }
 
@@ -188,12 +187,12 @@ public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> option
         var breaks = (p.PriceBreaks ?? [])
             .Where(b => b.Quantity > 0 && b.RawPrice is > 0)
             .OrderBy(b => b.Quantity)
-            .Select(b => new MouserPriceBreak(b.Quantity, b.RawPrice!.Value, b.Currency, b.Price ?? b.RawPrice.Value.ToString("0.000", German)))
+            .Select(b => new MouserPriceBreak(b.Quantity, b.RawPrice!.Value, b.Currency, b.Price ?? b.RawPrice.Value.ToString("0.000", CultureInfo.CurrentCulture)))
             .ToList();
 
         var onOrder = (p.AvailabilityOnOrder ?? [])
             .Where(o => o.Quantity > 0)
-            .Select(o => o.Date is DateTime d ? $"{o.Quantity.ToString("N0", German)} am {d:dd.MM.yyyy}" : o.Quantity.ToString("N0", German))
+            .Select(o => o.Date is DateTime d ? L("{0:N0} am {1:d}", o.Quantity, d) : o.Quantity.ToString("N0", CultureInfo.CurrentCulture))
             .ToList();
 
         var compliance = (p.ProductCompliance ?? [])

@@ -1,21 +1,21 @@
 @* Eingabefelder für eine Eigenschafts-Definition (Name, Typ, Einheit, Auswahlmöglichkeiten). *@
 
 <div class="d-flex flex-wrap gap-2 flex-grow-1">
-    <MudTextField T="string" Value="Name" ValueChanged="NameChanged" Label="Name" Placeholder="z.B. Vorwärtsspannung"
+    <MudTextField T="string" Value="Name" ValueChanged="NameChanged" Label="@L("Name")" Placeholder="@L("z.B. Vorwärtsspannung")"
                   Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Style="min-width: 14rem" />
-    <MudSelect T="AttributeType" Value="Type" ValueChanged="TypeChanged" Label="Typ" Variant="Variant.Outlined"
+    <MudSelect T="AttributeType" Value="Type" ValueChanged="TypeChanged" Label="@L("Typ")" Variant="Variant.Outlined"
                Margin="Margin.Dense" Dense="true" Style="width: 9rem">
         @foreach (var t in Enum.GetValues<AttributeType>())
         {
             <MudSelectItem T="AttributeType" Value="t">@Attributes.TypeName(t)</MudSelectItem>
         }
     </MudSelect>
-    <MudTextField T="string" Value="Unit" ValueChanged="UnitChanged" Label="Einheit" Placeholder="z.B. V, mA, mΩ"
+    <MudTextField T="string" Value="Unit" ValueChanged="UnitChanged" Label="@L("Einheit")" Placeholder="@L("z.B. V, mA, mΩ")"
                   Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true" Style="width: 8rem" />
     @if (Type == AttributeType.Auswahl)
     {
-        <MudTextField T="string" Value="Options" ValueChanged="OptionsChanged" Label="Möglichkeiten (mit ; trennen)"
-                      Placeholder="z.B. NPN; PNP" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
+        <MudTextField T="string" Value="Options" ValueChanged="OptionsChanged" Label="@L("Möglichkeiten (mit ; trennen)")"
+                      Placeholder="@L("z.B. NPN; PNP")" Variant="Variant.Outlined" Margin="Margin.Dense" Immediate="true"
                       Style="min-width: 20rem" />
     }
 </div>

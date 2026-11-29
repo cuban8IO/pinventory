@@ -7,11 +7,11 @@
 <MudPaper Outlined="true" Class="pa-3 mb-4">
     <MudGrid Spacing="2" Class="align-center">
         <MudItem xs="12" md="5">
-            <MudTextField @bind-Value="newName" Label="@($"Neue/r {Singular}")" Variant="Variant.Outlined" Margin="Margin.Dense"
+            <MudTextField @bind-Value="newName" Label="@L("Neue/r {0}", L(Singular))" Variant="Variant.Outlined" Margin="Margin.Dense"
                           Immediate="true" OnKeyDown="OnNewKeyDown" @ref="newNameField" />
         </MudItem>
         <MudItem xs="12" md="5">
-            <MudSelect T="int?" @bind-Value="newParentId" Label="unterhalb von" Placeholder="oberste Ebene" Variant="Variant.Outlined"
+            <MudSelect T="int?" @bind-Value="newParentId" Label="@L("unterhalb von")" Placeholder="@L("oberste Ebene")" Variant="Variant.Outlined"
                        Margin="Margin.Dense" Clearable="true" Dense="true" ToStringFunc="PathOf">
                 @foreach (var e in entries)
                 {
@@ -24,7 +24,7 @@
         <MudItem xs="12" md="2">
             <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Filled.Add"
                        Disabled="@string.IsNullOrWhiteSpace(newName)" OnClick="AddAsync">
-                Hinzufügen
+                @L("Hinzufügen")
             </MudButton>
         </MudItem>
     </MudGrid>
@@ -32,16 +32,16 @@
 
 @if (entries.Count == 0)
 {
-    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">Noch keine Einträge vorhanden.</MudAlert>
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">@L("Noch keine Einträge vorhanden.")</MudAlert>
 }
 else
 {
     <MudSimpleTable Dense="true" Hover="true" Outlined="true" Elevation="0">
         <thead>
             <tr>
-                <th>Name</th>
-                <th>Beschreibung</th>
-                <th style="text-align: right">Bauteile</th>
+                <th>@L("Name")</th>
+                <th>@L("Beschreibung")</th>
+                <th style="text-align: right">@L("Bauteile")</th>
                 <th style="width: 1%"></th>
             </tr>
         </thead>
@@ -54,9 +54,9 @@ else
                     <tr>
                         <td colspan="3">
                             <div class="d-flex flex-wrap gap-2">
-                                <MudTextField @bind-Value="editName" Label="Name" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 12rem" AutoFocus="true" />
-                                <MudTextField @bind-Value="editDescription" Label="Beschreibung" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 16rem" />
-                                <MudSelect T="int?" @bind-Value="editParentId" Label="unterhalb von" Placeholder="oberste Ebene" Variant="Variant.Outlined"
+                                <MudTextField @bind-Value="editName" Label="@L("Name")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 12rem" AutoFocus="true" />
+                                <MudTextField @bind-Value="editDescription" Label="@L("Beschreibung")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 16rem" />
+                                <MudSelect T="int?" @bind-Value="editParentId" Label="@L("unterhalb von")" Placeholder="@L("oberste Ebene")" Variant="Variant.Outlined"
                                            Margin="Margin.Dense" Clearable="true" Dense="true" ToStringFunc="PathOf" Style="min-width: 16rem">
                                     @foreach (var p in entries.Where(x => !editExcluded.Contains(x.Node.Id)))
                                     {
@@ -68,8 +68,8 @@ else
                             </div>
                         </td>
                         <td style="white-space: nowrap">
-                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" OnClick="SaveEditAsync" aria-label="Speichern" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="() => editId = null" aria-label="Abbrechen" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" OnClick="SaveEditAsync" aria-label="@L("Speichern")" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="() => editId = null" aria-label="@L("Abbrechen")" />
                         </td>
                     </tr>
                 }
@@ -92,24 +92,24 @@ else
                         <td style="text-align: right">
                             @if (total > 0)
                             {
-                                <MudTooltip Text="@($"{directCounts.GetValueOrDefault(node.Id)} direkt, {total} inkl. Unterebenen")">
+                                <MudTooltip Text="@(L("{0} direkt, {1} inkl. Unterebenen", directCounts.GetValueOrDefault(node.Id), total))">
                                     <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@total</MudChip>
                                 </MudTooltip>
                             }
                         </td>
                         <td style="white-space: nowrap">
-                            <MudTooltip Text="Hier einlagern (Schnellerfassung)">
+                            <MudTooltip Text="@L("Hier einlagern (Schnellerfassung)")">
                                 <MudIconButton Icon="@Icons.Material.Filled.Bolt" Size="Size.Small" Color="Color.Primary"
                                                Href="@($"parts/quick?{FilterQueryName}={node.Id}")" />
                             </MudTooltip>
                             @ExtraActions?.Invoke(node)
-                            <MudTooltip Text="Unterebene anlegen">
+                            <MudTooltip Text="@L("Unterebene anlegen")">
                                 <MudIconButton Icon="@Icons.Material.Filled.CreateNewFolder" Size="Size.Small" OnClick="() => PrepareChildAsync(node.Id)" />
                             </MudTooltip>
-                            <MudTooltip Text="Bearbeiten">
+                            <MudTooltip Text="@L("Bearbeiten")">
                                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => StartEdit(node)" />
                             </MudTooltip>
-                            <MudTooltip Text="Löschen">
+                            <MudTooltip Text="@L("Löschen")">
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteAsync(node)" />
                             </MudTooltip>
                         </td>
@@ -182,7 +182,7 @@ else
         if (name.Length == 0) return;
         if (nodes.Any(n => n.ParentId == newParentId && string.Equals(n.Name, name, StringComparison.CurrentCultureIgnoreCase)))
         {
-            Snackbar.Add($"\"{name}\" gibt es auf dieser Ebene schon.", Severity.Warning);
+            Snackbar.Add(L("\"{0}\" gibt es auf dieser Ebene schon.", name), Severity.Warning);
             return;
         }
 
@@ -191,7 +191,7 @@ else
         await db.SaveChangesAsync();
         newName = "";
         await LoadAsync();
-        Snackbar.Add($"\"{name}\" angelegt.", Severity.Success);
+        Snackbar.Add(L("\"{0}\" angelegt.", name), Severity.Success);
     }
 
     private void StartEdit(TNode node)
@@ -209,7 +209,7 @@ else
         var name = editName.Trim();
         if (name.Length == 0)
         {
-            Snackbar.Add("Name darf nicht leer sein.", Severity.Warning);
+            Snackbar.Add(L("Name darf nicht leer sein."), Severity.Warning);
             return;
         }
 
@@ -230,15 +230,15 @@ else
     {
         if (nodes.Any(n => n.ParentId == node.Id))
         {
-            Snackbar.Add($"\"{node.Name}\" hat noch Unterebenen. Bitte diese zuerst löschen oder verschieben.", Severity.Warning);
+            Snackbar.Add(L("\"{0}\" hat noch Unterebenen. Bitte diese zuerst löschen oder verschieben.", node.Name), Severity.Warning);
             return;
         }
 
         var count = directCounts.GetValueOrDefault(node.Id);
         var message = count > 0
-            ? $"\"{node.Name}\" löschen? {count} Bauteil(e) sind hier zugeordnet und verlieren die Zuordnung."
-            : $"\"{node.Name}\" löschen?";
-        var confirmed = await Dialogs.ShowMessageBoxAsync($"{Singular} löschen", message, yesText: "Löschen", cancelText: "Abbrechen");
+            ? L("\"{0}\" löschen? {1} Bauteil(e) sind hier zugeordnet und verlieren die Zuordnung.", node.Name, count)
+            : L("\"{0}\" löschen?", node.Name);
+        var confirmed = await Dialogs.ShowMessageBoxAsync(L("{0} löschen", L(Singular)), message, yesText: L("Löschen"), cancelText: L("Abbrechen"));
         if (confirmed != true) return;
 
         await using var db = await DbFactory.CreateDbContextAsync();
@@ -249,6 +249,6 @@ else
             await db.SaveChangesAsync();
         }
         await LoadAsync();
-        Snackbar.Add($"\"{node.Name}\" gelöscht.", Severity.Info);
+        Snackbar.Add(L("\"{0}\" gelöscht.", node.Name), Severity.Info);
     }
 }

@@ -4,20 +4,20 @@
 
 <MudDialog>
     <TitleContent>
-        <MudText Typo="Typo.h6">@(IsNew ? "Position hinzufügen" : "Position bearbeiten")</MudText>
+        <MudText Typo="Typo.h6">@(IsNew ? L("Position hinzufügen") : L("Position bearbeiten"))</MudText>
     </TitleContent>
     <DialogContent>
         <MudGrid Spacing="2">
             <MudItem xs="12" sm="8">
-                <MudAutocomplete T="int?" @ref="partField" Value="model.PartId" ValueChanged="OnPartChanged" Label="Bauteil aus dem Lager"
+                <MudAutocomplete T="int?" @ref="partField" Value="model.PartId" ValueChanged="OnPartChanged" Label="@L("Bauteil aus dem Lager")"
                                  SearchFunc="SearchParts" ToStringFunc="PartTitle" Clearable="true" ResetValueOnEmptyText="true"
                                  SelectValueOnTab="true" OpenOnFocus="false" MaxItems="50" Variant="Variant.Outlined" Dense="true"
-                                 Placeholder="Name, Wert oder Teilenummer" HelperText="leer lassen für eine freie Position (Teil noch nicht im Lager)" />
+                                 Placeholder="@L("Name, Wert oder Teilenummer")" HelperText="@L("leer lassen für eine freie Position (Teil noch nicht im Lager)")" />
             </MudItem>
             <MudItem xs="12" sm="4">
-                <MudSelect T="int?" @bind-Value="model.PartVariantId" Label="Ausführung" Variant="Variant.Outlined" Dense="true"
+                <MudSelect T="int?" @bind-Value="model.PartVariantId" Label="@L("Ausführung")" Variant="Variant.Outlined" Dense="true"
                            Disabled="@(model.PartId is null)" ToStringFunc="VariantTitle">
-                    <MudSelectItem T="int?" Value="null">beliebige Bauform</MudSelectItem>
+                    <MudSelectItem T="int?" Value="null">@L("beliebige Bauform")</MudSelectItem>
                     @foreach (var v in Variants)
                     {
                         <MudSelectItem T="int?" Value="v.Id">@VariantTitle(v.Id)</MudSelectItem>
@@ -28,44 +28,44 @@
             @if (model.PartId is null)
             {
                 <MudItem xs="12" sm="6">
-                    <MudTextField @bind-Value="model.Name" Label="Bezeichnung" Placeholder="z.B. Widerstand, NE555" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="model.Name" Label="@L("Bezeichnung")" Placeholder="@L("z.B. Widerstand, NE555")" Variant="Variant.Outlined" />
                 </MudItem>
                 <MudItem xs="6" sm="3">
-                    <MudTextField @bind-Value="model.Value" Label="Wert" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="model.Value" Label="@L("Wert")" Variant="Variant.Outlined" />
                 </MudItem>
                 <MudItem xs="6" sm="3">
-                    <MudTextField @bind-Value="model.Footprint" Label="Bauform" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="model.Footprint" Label="@L("Bauform")" Variant="Variant.Outlined" />
                 </MudItem>
                 <MudItem xs="12" sm="4">
-                    <MudTextField @bind-Value="model.Manufacturer" Label="Hersteller" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="model.Manufacturer" Label="@L("Hersteller")" Variant="Variant.Outlined" />
                 </MudItem>
                 <MudItem xs="12" sm="4">
-                    <MudTextField @bind-Value="model.PartNumber" Label="Teilenummer (MPN)" Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="model.PartNumber" Label="@L("Teilenummer (MPN)")" Variant="Variant.Outlined" />
                 </MudItem>
                 <MudItem xs="12" sm="4">
-                    <MudTextField @bind-Value="model.MouserPartNumber" Label="Mouser-Nr." Variant="Variant.Outlined" />
+                    <MudTextField @bind-Value="model.MouserPartNumber" Label="@L("Mouser-Nr.")" Variant="Variant.Outlined" />
                 </MudItem>
             }
 
             <MudItem xs="4" sm="3">
-                <MudNumericField T="int" @bind-Value="model.Quantity" Label="Menge je Platine" Min="0" Variant="Variant.Outlined" />
+                <MudNumericField T="int" @bind-Value="model.Quantity" Label="@L("Menge je Platine")" Min="0" Variant="Variant.Outlined" />
             </MudItem>
             <MudItem xs="8" sm="9">
-                <MudTextField @bind-Value="model.References" Label="Referenzen" Placeholder="z.B. R1, R2, R7" Variant="Variant.Outlined" />
+                <MudTextField @bind-Value="model.References" Label="@L("Referenzen")" Placeholder="z.B. R1, R2, R7" Variant="Variant.Outlined" />
             </MudItem>
             <MudItem xs="12">
-                <MudTextField @bind-Value="model.Note" Label="Notiz" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                <MudTextField @bind-Value="model.Note" Label="@L("Notiz")" Variant="Variant.Outlined" Margin="Margin.Dense" />
             </MudItem>
         </MudGrid>
     </DialogContent>
     <DialogActions>
         @if (!IsNew)
         {
-            <MudButton Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">Entfernen</MudButton>
+            <MudButton Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">@L("Entfernen")</MudButton>
             <MudSpacer />
         }
-        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Speichern</MudButton>
+        <MudButton OnClick="() => Dialog.Cancel()">@L("Abbrechen")</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">@L("Speichern")</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -94,7 +94,7 @@
             { x => x.Packages, packages },
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Medium, FullWidth = true, CloseOnEscapeKey = true, DefaultFocus = DefaultFocus.None };
-        var dialog = await dialogs.ShowAsync<ProjectItemDialog>(itemId is null ? "Position hinzufügen" : "Position bearbeiten", parameters, options);
+        var dialog = await dialogs.ShowAsync<ProjectItemDialog>(itemId is null ? L("Position hinzufügen") : L("Position bearbeiten"), parameters, options);
         var result = await dialog.Result;
         return result is { Canceled: false };
     }
@@ -121,7 +121,7 @@
 
     private string VariantTitle(int? id)
     {
-        if (id is null) return "beliebige Bauform";
+        if (id is null) return L("beliebige Bauform");
         var v = Variants.FirstOrDefault(x => x.Id == id);
         return v is null ? "" : Inventory.Describe(v, v.PackageId is int pk ? Packages.GetValueOrDefault(pk) : null);
     }
@@ -152,7 +152,7 @@
     {
         if (model.PartId is null && Clean(model.Name) is null && Clean(model.PartNumber) is null)
         {
-            Snackbar.Add("Bitte ein Bauteil wählen oder eine Bezeichnung bzw. Teilenummer angeben.", Severity.Warning);
+            Snackbar.Add(L("Bitte ein Bauteil wählen oder eine Bezeichnung bzw. Teilenummer angeben."), Severity.Warning);
             return;
         }
         model.Name = Clean(model.Name);

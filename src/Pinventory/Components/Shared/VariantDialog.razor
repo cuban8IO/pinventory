@@ -7,7 +7,7 @@
 
 <MudDialog>
     <TitleContent>
-        <MudText Typo="Typo.h6">@(IsNew ? "Bauform hinzufügen" : "Ausführung bearbeiten")</MudText>
+        <MudText Typo="Typo.h6">@(IsNew ? L("Bauform hinzufügen") : L("Ausführung bearbeiten"))</MudText>
         <MudText Typo="Typo.body2" Class="mud-text-secondary">@PartName</MudText>
     </TitleContent>
     <DialogContent>
@@ -17,33 +17,33 @@
                     <PackagePicker @ref="packageField" Packages="Packages" @bind-Value="model.PackageId" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudNumericField T="int" @bind-Value="model.MinQuantity" Label="Mindestbestand" Min="0" HelperText="0 = keine Warnung"
+                    <MudNumericField T="int" @bind-Value="model.MinQuantity" Label="@L("Mindestbestand")" Min="0" HelperText="@L("0 = keine Warnung")"
                                      Variant="Variant.Outlined" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudTextField @bind-Value="model.Manufacturer" Label="Hersteller" Variant="Variant.Outlined" Immediate="true" />
+                    <MudTextField @bind-Value="model.Manufacturer" Label="@L("Hersteller")" Variant="Variant.Outlined" Immediate="true" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudTextField @bind-Value="model.PartNumber" Label="Teilenummer (MPN)" Variant="Variant.Outlined" Immediate="true"
+                    <MudTextField @bind-Value="model.PartNumber" Label="@L("Teilenummer (MPN)")" Variant="Variant.Outlined" Immediate="true"
                                   Adornment="@(Mouser.IsConfigured ? Adornment.End : Adornment.None)"
-                                  AdornmentIcon="@Icons.Material.Filled.TravelExplore" AdornmentAriaLabel="Bei Mouser suchen (F2)"
+                                  AdornmentIcon="@Icons.Material.Filled.TravelExplore" AdornmentAriaLabel="@L("Bei Mouser suchen (F2)")"
                                   OnAdornmentClick="OpenMouserAsync"
-                                  HelperText="@(Mouser.IsConfigured ? "F2: bei Mouser nachschlagen" : null)" />
+                                  HelperText="@(Mouser.IsConfigured ? L("F2: bei Mouser nachschlagen") : null)" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudTextField @bind-Value="model.MouserPartNumber" Label="Mouser-Bestellnummer" Variant="Variant.Outlined" Immediate="true" />
+                    <MudTextField @bind-Value="model.MouserPartNumber" Label="@L("Mouser-Bestellnummer")" Variant="Variant.Outlined" Immediate="true" />
                 </MudItem>
                 <MudItem xs="12" sm="6">
-                    <MudTextField @bind-Value="model.DatasheetUrl" Label="Datenblatt-Link" Placeholder="https://…" Variant="Variant.Outlined" Immediate="true" />
+                    <MudTextField @bind-Value="model.DatasheetUrl" Label="@L("Datenblatt-Link")" Placeholder="@L("https://…")" Variant="Variant.Outlined" Immediate="true" />
                 </MudItem>
 
                 @if (IsNew)
                 {
                     <MudItem xs="12" sm="8">
-                        <LocationPicker Locations="Locations" @bind-Value="locationId" HelperText="Optional: gleich einlagern" />
+                        <LocationPicker Locations="Locations" @bind-Value="locationId" HelperText="@L("Optional: gleich einlagern")" />
                     </MudItem>
                     <MudItem xs="12" sm="4">
-                        <MudNumericField T="int" @bind-Value="quantity" Label="Menge" Min="0" Variant="Variant.Outlined" />
+                        <MudNumericField T="int" @bind-Value="quantity" Label="@L("Menge")" Min="0" Variant="Variant.Outlined" />
                     </MudItem>
                 }
 
@@ -51,8 +51,8 @@
                 {
                     <MudItem xs="12">
                         <MudAlert Severity="Severity.Warning" Dense="true">
-                            Diese Bauform gibt es bei @PartName schon (@Inventory.Describe(dup, PackageName(dup.PackageId))).
-                            Zum Nachfüllen lieber dort einlagern – speichern lässt es sich trotzdem, z.B. für einen anderen Hersteller.
+                            @L("Diese Bauform gibt es bei {0} schon ({1}).", PartName, Inventory.Describe(dup, PackageName(dup.PackageId)))
+                            @L("Zum Nachfüllen lieber dort einlagern – speichern lässt es sich trotzdem, z.B. für einen anderen Hersteller.")
                         </MudAlert>
                     </MudItem>
                 }
@@ -62,11 +62,11 @@
     <DialogActions>
         @if (!IsNew)
         {
-            <MudButton Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">Ausführung löschen</MudButton>
+            <MudButton Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">@L("Ausführung löschen")</MudButton>
             <MudSpacer />
         }
-        <MudButton OnClick="() => Dialog.Cancel()">Abbrechen</MudButton>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">Speichern</MudButton>
+        <MudButton OnClick="() => Dialog.Cancel()">@L("Abbrechen")</MudButton>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="SaveAsync">@L("Speichern")</MudButton>
     </DialogActions>
 </MudDialog>
 
@@ -103,7 +103,7 @@
             { x => x.DefaultLocationId, defaultLocationId },
         };
         var options = new DialogOptions { MaxWidth = MaxWidth.Small, FullWidth = true, CloseOnEscapeKey = true, DefaultFocus = DefaultFocus.None };
-        var dialog = await dialogs.ShowAsync<VariantDialog>(variantId is null ? "Bauform hinzufügen" : "Ausführung bearbeiten", parameters, options);
+        var dialog = await dialogs.ShowAsync<VariantDialog>(variantId is null ? L("Bauform hinzufügen") : L("Ausführung bearbeiten"), parameters, options);
         var result = await dialog.Result;
         return result is { Canceled: false };
     }
@@ -166,7 +166,7 @@
         model.DatasheetUrl = Clean(model.DatasheetUrl);
         if (model.DatasheetUrl is not null && !Uri.TryCreate(model.DatasheetUrl, UriKind.Absolute, out _))
         {
-            Snackbar.Add("Der Datenblatt-Link ist keine gültige URL.", Severity.Warning);
+            Snackbar.Add(L("Der Datenblatt-Link ist keine gültige URL."), Severity.Warning);
             return;
         }
 
@@ -186,9 +186,9 @@
 
     private async Task DeleteAsync()
     {
-        var confirmed = await Dialogs.ShowMessageBoxAsync("Ausführung löschen",
-            $"\"{Inventory.Describe(model, PackageName(model.PackageId))}\" mit allem Bestand löschen? Das lässt sich nicht rückgängig machen.",
-            yesText: "Löschen", cancelText: "Abbrechen");
+        var confirmed = await Dialogs.ShowMessageBoxAsync(L("Ausführung löschen"),
+            L("\"{0}\" mit allem Bestand löschen? Das lässt sich nicht rückgängig machen.", Inventory.Describe(model, PackageName(model.PackageId))),
+            yesText: L("Löschen"), cancelText: L("Abbrechen"));
         if (confirmed != true) return;
 
         await using var db = await DbFactory.CreateDbContextAsync();

@@ -3,30 +3,30 @@
 @inject IDialogService Dialogs
 @inject ISnackbar Snackbar
 
-<PageTitle>Eigenschaften · @category?.Name · Pinventory</PageTitle>
+<PageTitle>@L("Eigenschaften") · @category?.Name · Pinventory</PageTitle>
 
 <MudButton Href="categories" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" Class="mb-1">
-    Kategorien
+    @L("Kategorien")
 </MudButton>
 
 @if (notFound)
 {
-    <MudAlert Severity="Severity.Warning">Diese Kategorie gibt es nicht (mehr).</MudAlert>
+    <MudAlert Severity="Severity.Warning">@L("Diese Kategorie gibt es nicht (mehr).")</MudAlert>
 }
 else if (category is not null)
 {
-    <MudText Typo="Typo.h4" Class="mb-1">Eigenschaften: @category.Name</MudText>
+    <MudText Typo="Typo.h4" Class="mb-1">@L("Eigenschaften: {0}", category.Name)</MudText>
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
         @path · Diese Felder erscheinen beim Einlagern, sobald die Kategorie (oder eine Unterkategorie) gewählt ist.
     </MudText>
 
     @if (inherited.Count > 0)
     {
-        <MudText Typo="Typo.subtitle2" Class="mb-1">Geerbt von übergeordneten Kategorien</MudText>
+        <MudText Typo="Typo.subtitle2" Class="mb-1">@L("Geerbt von übergeordneten Kategorien")</MudText>
         <MudPaper Outlined="true" Class="pa-3 mb-4 d-flex flex-wrap gap-2">
             @foreach (var d in inherited)
             {
-                <MudTooltip Text="@($"aus {categories.First(c => c.Id == d.CategoryId).Name}")">
+                <MudTooltip Text="@(L("aus {0}", categories.First(c => c.Id == d.CategoryId).Name))">
                     <MudLink Href="@($"categories/{d.CategoryId}/attributes")">
                         <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@d.Name @(d.Unit is null ? "" : $"[{d.Unit}]")</MudChip>
                     </MudLink>
@@ -35,23 +35,23 @@ else if (category is not null)
         </MudPaper>
     }
 
-    <MudText Typo="Typo.subtitle2" Class="mb-1">Eigene Eigenschaften</MudText>
+    <MudText Typo="Typo.subtitle2" Class="mb-1">@L("Eigene Eigenschaften")</MudText>
     <MudSimpleTable Dense="true" Hover="true" Outlined="true" Elevation="0" Class="mb-4">
         <thead>
             <tr>
                 <th style="width: 1%"></th>
-                <th>Name</th>
-                <th>Typ</th>
-                <th>Einheit</th>
-                <th>Auswahlmöglichkeiten</th>
-                <th style="text-align: right">Werte</th>
+                <th>@L("Name")</th>
+                <th>@L("Typ")</th>
+                <th>@L("Einheit")</th>
+                <th>@L("Auswahlmöglichkeiten")</th>
+                <th style="text-align: right">@L("Werte")</th>
                 <th style="width: 1%"></th>
             </tr>
         </thead>
         <tbody>
             @if (own.Count == 0)
             {
-                <tr><td colspan="7"><MudText Typo="Typo.body2" Class="mud-text-secondary">Noch keine eigenen Eigenschaften.</MudText></td></tr>
+                <tr><td colspan="7"><MudText Typo="Typo.body2" Class="mud-text-secondary">@L("Noch keine eigenen Eigenschaften.")</MudText></td></tr>
             }
             @for (var i = 0; i < own.Count; i++)
             {
@@ -68,8 +68,8 @@ else if (category is not null)
                                              Options="@editOptions" OptionsChanged="v => editOptions = v" />
                         </td>
                         <td style="white-space: nowrap">
-                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" OnClick="SaveEditAsync" aria-label="Speichern" />
-                            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="() => editId = null" aria-label="Abbrechen" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Check" Color="Color.Success" OnClick="SaveEditAsync" aria-label="@L("Speichern")" />
+                            <MudIconButton Icon="@Icons.Material.Filled.Close" OnClick="() => editId = null" aria-label="@L("Abbrechen")" />
                         </td>
                     </tr>
                 }
@@ -78,9 +78,9 @@ else if (category is not null)
                     <tr>
                         <td style="white-space: nowrap">
                             <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowUp" Size="Size.Small" Disabled="@(index == 0)"
-                                           OnClick="() => MoveAsync(index, -1)" aria-label="Nach oben" />
+                                           OnClick="() => MoveAsync(index, -1)" aria-label="@L("Nach oben")" />
                             <MudIconButton Icon="@Icons.Material.Filled.KeyboardArrowDown" Size="Size.Small" Disabled="@(index == own.Count - 1)"
-                                           OnClick="() => MoveAsync(index, +1)" aria-label="Nach unten" />
+                                           OnClick="() => MoveAsync(index, +1)" aria-label="@L("Nach unten")" />
                         </td>
                         <td><b>@d.Name</b></td>
                         <td>@Attributes.TypeName(d.Type)</td>
@@ -88,10 +88,10 @@ else if (category is not null)
                         <td><MudText Typo="Typo.caption">@string.Join(" · ", d.OptionList)</MudText></td>
                         <td style="text-align: right">@valueCounts.GetValueOrDefault(d.Id)</td>
                         <td style="white-space: nowrap">
-                            <MudTooltip Text="Bearbeiten">
+                            <MudTooltip Text="@L("Bearbeiten")">
                                 <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => StartEdit(d)" />
                             </MudTooltip>
-                            <MudTooltip Text="Löschen">
+                            <MudTooltip Text="@L("Löschen")">
                                 <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error" OnClick="() => DeleteAsync(d)" />
                             </MudTooltip>
                         </td>
@@ -101,7 +101,7 @@ else if (category is not null)
         </tbody>
     </MudSimpleTable>
 
-    <MudText Typo="Typo.subtitle2" Class="mb-1">Neue Eigenschaft</MudText>
+    <MudText Typo="Typo.subtitle2" Class="mb-1">@L("Neue Eigenschaft")</MudText>
     <MudPaper Outlined="true" Class="pa-3 mb-4">
         <div class="d-flex flex-wrap align-start gap-2">
             <AttributeEditor Name="@newName" NameChanged="v => newName = v"
@@ -110,7 +110,7 @@ else if (category is not null)
                              Options="@newOptions" OptionsChanged="v => newOptions = v" />
             <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" Class="mt-1"
                        Disabled="@string.IsNullOrWhiteSpace(newName)" OnClick="AddAsync">
-                Hinzufügen
+                @L("Hinzufügen")
             </MudButton>
         </div>
     </MudPaper>
@@ -118,7 +118,7 @@ else if (category is not null)
     @if (children.Count > 0)
     {
         <MudText Typo="Typo.caption" Class="mud-text-secondary">
-            Gilt auch für: @string.Join(", ", children.Select(c => c.Name))
+            @L("Gilt auch für: {0}", string.Join(", ", children.Select(c => c.Name)))
         </MudText>
     }
 }
@@ -183,11 +183,11 @@ else if (category is not null)
 
     private string? Check(string? name, AttributeType type, string? options, int? exceptId)
     {
-        if (Clean(name) is not string n) return "Name darf nicht leer sein.";
+        if (Clean(name) is not string n) return L("Name darf nicht leer sein.");
         if (own.Concat(inherited).Any(d => d.Id != exceptId && string.Equals(d.Name, n, StringComparison.CurrentCultureIgnoreCase)))
-            return $"Die Eigenschaft \"{n}\" gibt es hier schon.";
+            return L("Die Eigenschaft \"{0}\" gibt es hier schon.", n);
         if (type == AttributeType.Auswahl && CleanOptions(options) is null)
-            return "Bei Typ Auswahl bitte Möglichkeiten angeben (mit ; getrennt).";
+            return L("Bei Typ Auswahl bitte Möglichkeiten angeben (mit ; getrennt).");
         return null;
     }
 
@@ -210,7 +210,7 @@ else if (category is not null)
             SortOrder = own.Select(d => d.SortOrder).DefaultIfEmpty(0).Max() + 1,
         });
         await db.SaveChangesAsync();
-        Snackbar.Add($"Eigenschaft \"{Clean(newName)}\" angelegt.", Severity.Success);
+        Snackbar.Add(L("Eigenschaft \"{0}\" angelegt.", Clean(newName)), Severity.Success);
         newName = null;
         newUnit = null;
         newOptions = null;
@@ -240,10 +240,10 @@ else if (category is not null)
         {
             if (d.Type != editType && valueCounts.GetValueOrDefault(d.Id) > 0)
             {
-                var ok = await Dialogs.ShowMessageBoxAsync("Typ ändern",
-                    $"\"{d.Name}\" hat bereits {valueCounts[d.Id]} Wert(e). Beim Typwechsel bleiben sie als Text erhalten, " +
-                    "passen aber evtl. nicht mehr (z.B. keine Zahl). Trotzdem ändern?",
-                    yesText: "Ändern", cancelText: "Abbrechen");
+                var ok = await Dialogs.ShowMessageBoxAsync(L("Typ ändern"),
+                    L("\"{0}\" hat bereits {1} Wert(e). Beim Typwechsel bleiben sie als Text erhalten, ", d.Name, valueCounts[d.Id]) +
+                    L("passen aber evtl. nicht mehr (z.B. keine Zahl). Trotzdem ändern?"),
+                    yesText: L("Ändern"), cancelText: L("Abbrechen"));
                 if (ok != true) return;
             }
             d.Name = Clean(editName)!;
@@ -277,14 +277,14 @@ else if (category is not null)
     {
         var count = valueCounts.GetValueOrDefault(d.Id);
         var message = count > 0
-            ? $"\"{d.Name}\" löschen? Die Werte bei {count} Bauteil(en) gehen dabei verloren."
-            : $"\"{d.Name}\" löschen?";
-        var confirmed = await Dialogs.ShowMessageBoxAsync("Eigenschaft löschen", message, yesText: "Löschen", cancelText: "Abbrechen");
+            ? L("\"{0}\" löschen? Die Werte bei {1} Bauteil(en) gehen dabei verloren.", d.Name, count)
+            : L("\"{0}\" löschen?", d.Name);
+        var confirmed = await Dialogs.ShowMessageBoxAsync(L("Eigenschaft löschen"), message, yesText: L("Löschen"), cancelText: L("Abbrechen"));
         if (confirmed != true) return;
 
         await using var db = await DbFactory.CreateDbContextAsync();
         await db.AttributeDefinitions.Where(x => x.Id == d.Id).ExecuteDeleteAsync();
-        Snackbar.Add($"\"{d.Name}\" gelöscht.", Severity.Info);
+        Snackbar.Add(L("\"{0}\" gelöscht.", d.Name), Severity.Info);
         await LoadAsync();
     }
 }

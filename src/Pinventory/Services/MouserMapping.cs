@@ -14,7 +14,6 @@ public record MouserSuggestion(int? CategoryId, string? Value, Dictionary<int, s
 /// </summary>
 public static partial class MouserMapping
 {
-    private static readonly CultureInfo German = CultureInfo.GetCultureInfo("de-DE");
 
     /// <summary>Stichwort in Mouser-Kategorie/Beschreibung → eigene Kategorie (Name). Reihenfolge zählt.</summary>
     private static readonly (Regex Pattern, string Category)[] Rules =
@@ -84,7 +83,8 @@ public static partial class MouserMapping
             if (string.IsNullOrWhiteSpace(text)) continue;
             var rule = Rules.FirstOrDefault(r => r.Pattern.IsMatch(text));
             if (rule.Category is null) continue;
-            var category = categories.FirstOrDefault(c => c.Name.Equals(rule.Category, StringComparison.CurrentCultureIgnoreCase));
+            var names = StarterData.CategoryNames(rule.Category).ToList();
+            var category = categories.FirstOrDefault(c => names.Any(n => c.Name.Equals(n, StringComparison.OrdinalIgnoreCase)));
             if (category is not null) return category.Id;
         }
         return null;
@@ -107,10 +107,10 @@ public static partial class MouserMapping
             ("Spulen & Induktivitäten", "H", "Spule"), ("Quarze & Oszillatoren", "Hz", "Quarz"),
         ];
         string? value = null, name = null;
-        foreach (var p in passives.Where(p => chain.Contains(p.Category)))
+        foreach (var p in passives.Where(p => StarterData.CategoryNames(p.Category).Any(chain.Contains)))
         {
             value = FormatValue(quantities, p.Unit);
-            if (value is not null) { name = p.Name; break; }
+            if (value is not null) { name = L(p.Name); break; }
         }
 
         var applicable = Pinventory.Data.Attributes.For(categoryId, categories, definitions.ToList());
@@ -127,7 +127,7 @@ public static partial class MouserMapping
             var target = group.Count() == 1 ? group.First() : group.OrderBy(x => Priority(x.Def.Name)).First();
             if (group.Count() > 1 && Priority(target.Def.Name) == int.MaxValue) continue;
             var converted = tokens[0].Value / target.Unit!.Value.Factor;
-            attributes[target.Def.Id] = converted.ToString("0.###", German);
+            attributes[target.Def.Id] = converted.ToString("0.###", CultureInfo.CurrentCulture);
         }
 
         // Auswahl: eine der Möglichkeiten (oder ihr englisches Gegenstück) kommt im Text vor – längster Treffer gewinnt.
@@ -146,7 +146,8 @@ public static partial class MouserMapping
     /// <summary>Bei mehreren Eigenschaften gleicher Einheit: die typische Nenngröße zuerst.</summary>
     private static int Priority(string name)
     {
-        string[] order = ["U_R", "U_DS", "U_CEO", "U_Z", "Ausgangsspannung", "Spannung", "I_F", "I_D", "I_C", "Nennstrom", "Ausgangsstrom", "Strom"];
+        string[] order = ["U_R", "V_R", "U_DS", "V_DS", "U_CEO", "V_CEO", "U_Z", "V_Z", "Ausgangsspannung", "Output voltage", "Spannung", "Voltage",
+            "I_F", "I_D", "I_C", "Nennstrom", "Rated current", "Ausgangsstrom", "Output current", "Strom", "Current"];
         var index = Array.FindIndex(order, o => name.Contains(o, StringComparison.OrdinalIgnoreCase));
         return index < 0 ? int.MaxValue : index;
     }
@@ -229,6 +230,6 @@ public static partial class MouserMapping
         if (q is null || q.Value <= 0) return null;
         (double Factor, string Prefix)[] prefixes = [(1e9, "G"), (1e6, "M"), (1e3, "k"), (1, ""), (1e-3, "m"), (1e-6, "µ"), (1e-9, "n"), (1e-12, "p")];
         var (factor, prefix) = prefixes.FirstOrDefault(p => q.Value >= p.Factor * 0.9999, prefixes[^1]);
-        return (q.Value / factor).ToString("0.###", German) + prefix + unit;
+        return (q.Value / factor).ToString("0.###", CultureInfo.CurrentCulture) + prefix + unit;
     }
 }

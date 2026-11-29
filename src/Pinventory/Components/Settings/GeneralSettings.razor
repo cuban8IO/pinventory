@@ -1,19 +1,52 @@
 @inject UserSettings Settings
 @inject NavigationManager Nav
 @inject ISnackbar Snackbar
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
 
 <MudGrid Spacing="4">
     <MudItem xs="12" md="7">
-        <MudText Typo="Typo.h6" Class="mb-1">Adresse für QR-Etiketten</MudText>
+        <MudText Typo="Typo.h6" Class="mb-1">@L("Sprache")</MudText>
         <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-            Unter dieser Adresse erreicht das Handy die App. Sie steht in jedem QR-Code; leer = Adresse wird beim Drucken vorgeschlagen.
+            @L("Die Sprache gilt für diesen Browser und wird in einem Cookie gemerkt. Umschalten geht auch über das Sprach-Symbol oben rechts.")
         </MudText>
-        <MudTextField @bind-Value="publicUrl" Label="Öffentliche Adresse" Placeholder="http://192.168.1.20:5285/" Variant="Variant.Outlined"
-                      Immediate="true" Clearable="true" Error="@(!IsValidUrl)" ErrorText="Bitte eine vollständige Adresse mit http:// oder https:// angeben" />
+        <MudToggleGroup T="string" Value="Language" ValueChanged="SetLanguage" Color="Color.Primary" Outlined="true" Size="Size.Small">
+            <MudToggleItem Value="@("en")" Text="English" />
+            <MudToggleItem Value="@("de")" Text="Deutsch" />
+        </MudToggleGroup>
+
+        <MudText Typo="Typo.subtitle2" Class="mt-5 mb-1">@L("Startdaten")</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-2">
+            @L("Die mitgelieferten Kategorien, Eigenschaften und Bauformen lassen sich in die andere Sprache übersetzen. Selbst geänderte Einträge bleiben, wie sie sind.")
+        </MudText>
+        <div class="d-flex flex-wrap gap-2">
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Translate" OnClick="@(() => TranslateAsync("en"))" Disabled="translating">
+                @L("Startdaten auf Englisch")
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Translate" OnClick="@(() => TranslateAsync("de"))" Disabled="translating">
+                @L("Startdaten auf Deutsch")
+            </MudButton>
+        </div>
+    </MudItem>
+
+    <MudItem xs="12" md="5">
+        <MudText Typo="Typo.h6" Class="mb-1">@L("Nach Updates suchen")</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            @L("Fragt bei GitHub nach, ob es eine neue Version gibt (höchstens alle 6 Stunden, ohne Daten über dein Lager).")
+        </MudText>
+        <MudSwitch T="bool" @bind-Value="updateCheck" Label="@L("Automatisch nach neuen Versionen suchen")" Color="Color.Primary" />
+    </MudItem>
+
+    <MudItem xs="12" md="7">
+        <MudText Typo="Typo.h6" Class="mb-1">@L("Adresse für QR-Etiketten")</MudText>
+        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+            @L("Unter dieser Adresse erreicht das Handy die App. Sie steht in jedem QR-Code; leer heißt: Die Adresse wird beim Drucken vorgeschlagen.")
+        </MudText>
+        <MudTextField @bind-Value="publicUrl" Label="@L("Öffentliche Adresse")" Placeholder="http://192.168.1.20:5285/" Variant="Variant.Outlined"
+                      Immediate="true" Clearable="true" Error="@(!IsValidUrl)" ErrorText="@L("Bitte eine vollständige Adresse mit http:// oder https:// angeben")" />
         @if (addresses.Count > 0)
         {
             <div class="d-flex align-center flex-wrap gap-1 mt-2">
-                <MudText Typo="Typo.caption" Class="mud-text-secondary mr-1">Vorschläge:</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary mr-1">@L("Vorschläge:")</MudText>
                 @foreach (var url in addresses)
                 {
                     <MudChip T="string" Size="Size.Small" Variant="@(publicUrl == url ? Variant.Filled : Variant.Outlined)" Color="Color.Primary"
@@ -23,17 +56,9 @@
         }
     </MudItem>
 
-    <MudItem xs="12" md="5">
-        <MudText Typo="Typo.h6" Class="mb-1">Nach Updates suchen</MudText>
-        <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
-            Fragt bei GitHub nach, ob es eine neue Version gibt (höchstens alle 6 Stunden, ohne Daten über dein Lager).
-        </MudText>
-        <MudSwitch T="bool" @bind-Value="updateCheck" Label="Automatisch nach neuen Versionen suchen" Color="Color.Primary" />
-    </MudItem>
-
     <MudItem xs="12">
         <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="Save" Disabled="@(!IsValidUrl)">
-            Speichern
+            @L("Speichern")
         </MudButton>
     </MudItem>
 </MudGrid>
@@ -41,6 +66,7 @@
 @code {
     private string? publicUrl;
     private bool updateCheck;
+    private bool translating;
     private List<string> addresses = [];
 
     private bool IsValidUrl => string.IsNullOrWhiteSpace(publicUrl)
@@ -54,6 +80,25 @@
         addresses = LabelService.LocalAddresses().Select(ip => $"http://{ip}:{port}/").ToList();
     }
 
+    private void SetLanguage(string language) =>
+        Nav.NavigateTo($"culture?lang={language}&returnUrl={Uri.EscapeDataString("/settings/general")}", forceLoad: true);
+
+    private async Task TranslateAsync(string language)
+    {
+        translating = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            var count = await StarterData.TranslateAsync(db, language);
+            Snackbar.Add(count == 0 ? L("Nichts zu übersetzen – die Startdaten sind schon in dieser Sprache.") : L("{0} Einträge übersetzt.", count),
+                count == 0 ? Severity.Info : Severity.Success);
+        }
+        finally
+        {
+            translating = false;
+        }
+    }
+
     private void Save()
     {
         var url = string.IsNullOrWhiteSpace(publicUrl) ? null : publicUrl.Trim();
@@ -64,6 +109,6 @@
             [UserSettings.PublicBaseUrl] = url,
             [UserSettings.UpdateCheck] = updateCheck,
         });
-        Snackbar.Add("Einstellungen gespeichert.", Severity.Success);
+        Snackbar.Add(L("Einstellungen gespeichert."), Severity.Success);
     }
 }

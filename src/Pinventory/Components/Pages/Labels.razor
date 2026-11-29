@@ -4,32 +4,32 @@
 @inject IConfiguration Config
 @inject IJSRuntime JS
 
-<PageTitle>Etiketten · Pinventory</PageTitle>
+<PageTitle>@L("Etiketten · Pinventory")</PageTitle>
 
 <div class="no-print">
-    <MudText Typo="Typo.h4" Class="mb-1">Etiketten</MudText>
+    <MudText Typo="Typo.h4" Class="mb-1">@L("Etiketten")</MudText>
     <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
-        QR-Code mit Lagernummer für jede Box. Mit dem Handy scannen → die Box-Seite mit Inhalt öffnet sich.
+        @L("QR-Code mit Lagernummer für jede Box. Mit dem Handy scannen → die Box-Seite mit Inhalt öffnet sich.")
     </MudText>
 
     <MudPaper Outlined="true" Class="pa-4 mb-4">
         <MudGrid Spacing="2">
             <MudItem xs="12" md="5">
-                <LocationPicker Locations="entries" Value="rootId" ValueChanged="OnRootChanged" Label="Für Lagerort (inkl. Unterorte)"
-                                HelperText="leer = alle Lagerorte" />
+                <LocationPicker Locations="entries" Value="rootId" ValueChanged="OnRootChanged" Label="@L("Für Lagerort (inkl. Unterorte)")"
+                                HelperText="@L("leer = alle Lagerorte")" />
             </MudItem>
             <MudItem xs="12" md="4">
-                <MudTextField @bind-Value="baseUrl" Label="Adresse im QR-Code" Variant="Variant.Outlined" Immediate="true" DebounceInterval="300"
-                              HelperText="So muss das Handy die App erreichen" />
+                <MudTextField @bind-Value="baseUrl" Label="@L("Adresse im QR-Code")" Variant="Variant.Outlined" Immediate="true" DebounceInterval="300"
+                              HelperText="@L("So muss das Handy die App erreichen")" />
             </MudItem>
             <MudItem xs="12" md="3" Class="d-flex flex-column gap-1">
-                <MudCheckBox @bind-Value="leavesOnly" Label="nur unterste Ebene (Boxen)" Dense="true" />
-                <MudCheckBox @bind-Value="showContent" Label="Inhalt aufdrucken" Dense="true" />
+                <MudCheckBox @bind-Value="leavesOnly" Label="@L("nur unterste Ebene (Boxen)")" Dense="true" />
+                <MudCheckBox @bind-Value="showContent" Label="@L("Inhalt aufdrucken")" Dense="true" />
             </MudItem>
             @if (addresses.Count > 0)
             {
                 <MudItem xs="12" Class="d-flex align-center flex-wrap gap-1">
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary mr-1">Adressen dieses PCs im Netz:</MudText>
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary mr-1">@L("Adressen dieses PCs im Netz:")</MudText>
                     @foreach (var ip in addresses)
                     {
                         var url = $"http://{ip}:{port}/";
@@ -42,15 +42,14 @@
             {
                 <MudItem xs="12">
                     <MudAlert Severity="Severity.Warning" Dense="true">
-                        „localhost“ funktioniert nur auf diesem PC. Fürs Handy eine der Netzwerk-Adressen wählen und die App im Netz
-                        erreichbar starten (siehe README, Abschnitt „Vom Handy“).
+                        @L("„localhost“ funktioniert nur auf diesem PC. Fürs Handy eine der Netzwerk-Adressen wählen und die App im Netz erreichbar starten (siehe README, Abschnitt „Vom Handy“).")
                     </MudAlert>
                 </MudItem>
             }
             <MudItem xs="12" Class="d-flex align-center gap-2">
                 <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Print" OnClick="PrintAsync"
                            Disabled="@(Selected.Count == 0)">
-                    Drucken
+                    @L("Drucken")
                 </MudButton>
                 <MudText Typo="Typo.body2" Class="mud-text-secondary">@Selected.Count Etiketten</MudText>
             </MudItem>

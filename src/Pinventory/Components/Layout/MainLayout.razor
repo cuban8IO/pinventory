@@ -1,4 +1,5 @@
 @inherits LayoutComponentBase
+@inject NavigationManager Nav
 
 <MudThemeProvider @ref="themeProvider" Theme="PinventoryTheme.Theme" @bind-IsDarkMode="isDarkMode" />
 <MudPopoverProvider />
@@ -8,17 +9,22 @@
 <MudLayout>
     <MudAppBar Elevation="0" Class="app-bar">
         <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start"
-                       OnClick="() => drawerOpen = !drawerOpen" aria-label="Menü" />
+                       OnClick="() => drawerOpen = !drawerOpen" aria-label="@L("Menü")" />
         <MudLink Href="" Color="Color.Inherit" Underline="Underline.None" Class="d-flex align-center gap-2 ml-2">
             <MudIcon Icon="@Icons.Material.Filled.Memory" Color="Color.Primary" />
-            <MudText Typo="Typo.h6" Class="app-title d-none d-sm-block">Pinventory</MudText>
+            <MudText Typo="Typo.h6" Class="app-title d-none d-sm-block">@L("Pinventory")</MudText>
         </MudLink>
         <MudSpacer />
         <MudButton Href="parts/quick" Variant="Variant.Filled" Color="Color.Primary" DropShadow="false"
                    StartIcon="@Icons.Material.Filled.Bolt" Class="mr-2">
-            Einlagern
+            @L("Einlagern")
         </MudButton>
-        <MudTooltip Text="@(isDarkMode ? "Helles Design" : "Dunkles Design")">
+        <MudMenu Icon="@Icons.Material.Filled.Translate" Color="Color.Inherit" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true"
+                 aria-label="@L("Sprache")">
+            <MudMenuItem OnClick="@(() => SetLanguage("en"))" Icon="@(IsGerman ? null : Icons.Material.Filled.Check)">English</MudMenuItem>
+            <MudMenuItem OnClick="@(() => SetLanguage("de"))" Icon="@(IsGerman ? Icons.Material.Filled.Check : null)">Deutsch</MudMenuItem>
+        </MudMenu>
+        <MudTooltip Text="@(isDarkMode ? L("Helles Design") : L("Dunkles Design"))">
             <MudIconButton Icon="@(isDarkMode ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
                            Color="Color.Inherit" OnClick="() => isDarkMode = !isDarkMode" />
         </MudTooltip>
@@ -36,8 +42,8 @@
 </MudLayout>
 
 <div id="blazor-error-ui" data-nosnippet>
-    Ein unerwarteter Fehler ist aufgetreten.
-    <a href="." class="reload">Neu laden</a>
+    @L("Ein unerwarteter Fehler ist aufgetreten.")
+    <a href="." class="reload">@L("Neu laden")</a>
     <span class="dismiss">🗙</span>
 </div>
 
@@ -55,4 +61,8 @@
             StateHasChanged();
         }
     }
+
+    /// <summary>Sprache wechseln: Cookie setzen (über /culture) und die aktuelle Seite neu laden.</summary>
+    private void SetLanguage(string language) =>
+        Nav.NavigateTo($"culture?lang={language}&returnUrl={Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri))}", forceLoad: true);
 }

@@ -3,7 +3,7 @@
 <MudAutocomplete T="int?" @ref="field" Value="Value" ValueChanged="ValueChanged" Label="@Label"
                  SearchFunc="Search" ToStringFunc="NameOf" SelectValueOnTab="true" OpenOnFocus="false" MaxItems="null"
                  CoerceText="false" CoerceValue="false" ResetValueOnEmptyText="true" Clearable="true"
-                 Placeholder="tippen zum Suchen, z.B. 0805, sot, dip"
+                 Placeholder="@L("tippen zum Suchen, z.B. 0805, sot, dip")"
                  Variant="Variant.Outlined" Margin="Margin" Dense="true"
                  RelativeWidth="DropdownWidth.Ignore" PopoverClass="package-popover">
     <ItemTemplate Context="id">
@@ -14,7 +14,7 @@
                 <b style="min-width: 7rem">@p.Name</b>
                 <MudText Typo="Typo.caption" Class="mud-text-secondary">@p.Description</MudText>
                 <MudSpacer />
-                <MudText Typo="Typo.caption" Class="mud-text-secondary">@p.Mounting · @p.Group</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">@EnumText(p.Mounting) · @p.Group</MudText>
             </div>
         }
     </ItemTemplate>
@@ -24,7 +24,7 @@
     [Parameter, EditorRequired] public IReadOnlyList<Package> Packages { get; set; } = [];
     [Parameter] public int? Value { get; set; }
     [Parameter] public EventCallback<int?> ValueChanged { get; set; }
-    [Parameter] public string Label { get; set; } = "Bauform";
+    [Parameter] public string Label { get; set; } = L("Bauform");
     [Parameter] public Margin Margin { get; set; } = Margin.None;
 
     private MudAutocomplete<int?> field = default!;

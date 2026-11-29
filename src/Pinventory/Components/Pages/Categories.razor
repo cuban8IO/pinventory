@@ -1,20 +1,20 @@
 @page "/categories"
 @inject IDbContextFactory<PinventoryDbContext> DbFactory
 
-<PageTitle>Kategorien · Pinventory</PageTitle>
+<PageTitle>@L("Kategorien · Pinventory")</PageTitle>
 
-<MudText Typo="Typo.h4" Class="mb-1">Kategorien</MudText>
+<MudText Typo="Typo.h4" Class="mb-1">@L("Kategorien")</MudText>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
-    Kategorien lassen sich beliebig verschachteln, z.B. <i>Halbleiter › Transistoren</i>.
-    Ein Klick auf den Namen zeigt alle Bauteile darin (inkl. Unterkategorien).
-    Über <MudIcon Icon="@Icons.Material.Filled.Tune" Size="Size.Small" Style="vertical-align: middle" /> legst du fest,
-    welche Eigenschaften (z.B. Vorwärtsspannung bei Dioden) beim Einlagern abgefragt werden.
+    @L("Kategorien lassen sich beliebig verschachteln, z.B.") <i>@L("Halbleiter › Transistoren")</i>.
+    @L("Ein Klick auf den Namen zeigt alle Bauteile darin (inkl. Unterkategorien).")
+    @L("Über") <MudIcon Icon="@Icons.Material.Filled.Tune" Size="Size.Small" Style="vertical-align: middle" /> @L("legst du fest,")
+    @L("welche Eigenschaften (z.B. Vorwärtsspannung bei Dioden) beim Einlagern abgefragt werden.")
 </MudText>
 
 <TreeManager TNode="Category" Singular="Kategorie" FilterQueryName="category" LoadCounts="LoadCounts">
     <ExtraActions Context="c">
         @{ var count = attributeCounts.GetValueOrDefault(c.Id); }
-        <MudTooltip Text="@(count > 0 ? $"Eigenschaften ({count})" : "Eigenschaften festlegen")">
+        <MudTooltip Text="@(count > 0 ? L("Eigenschaften ({0})", count) : L("Eigenschaften festlegen"))">
             <MudBadge Content="count" Visible="@(count > 0)" Color="Color.Primary" Overlap="true" Dot="false" Bordered="false"
                       BadgeClass="attr-badge">
                 <MudIconButton Icon="@Icons.Material.Filled.Tune" Size="Size.Small" Href="@($"categories/{c.Id}/attributes")" />
