@@ -5,6 +5,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-30
+
+> **Upgrading from 1.0.0:** Pinventory now requires a sign-in. After the update, the first visit opens the setup page
+> for the administrator account. To keep running without sign-in (e.g. behind a reverse proxy with its own
+> authentication), set `Pinventory__Auth__Enabled=false`.
+
 ### Added
 
 - **Sign-in** with username and password: first-run setup of an administrator account, user management for
@@ -52,5 +58,6 @@ The first public release.
 - **Website** at [pinventory.cuban8io.net](https://pinventory.cuban8io.net) and an English and German README.
 - Light and dark theme.
 
-[Unreleased]: https://github.com/cuban8IO/pinventory/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/cuban8IO/pinventory/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/cuban8IO/pinventory/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/cuban8IO/pinventory/releases/tag/v1.0.0
