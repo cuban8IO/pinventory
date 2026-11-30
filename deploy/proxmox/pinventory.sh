@@ -56,16 +56,41 @@ EOF
 }
 
 spinner() {
-  local frames='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏' i=0
-  while true; do printf "\r ${YW}%s${CL} %s" "${frames:i++%${#frames}:1}" "$1"; sleep 0.1; done
+  local frames=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏) i=0
+  printf '\e[?25l'
+  while true; do printf "\r ${YW}%s${CL} %s" "${frames[i++ % ${#frames[@]}]}" "$1"; sleep 0.1; done
 }
-msg_info() { spinner "$1" & SPINNER_PID=$!; disown 2>/dev/null || true; }
-stop_spinner() { if [[ -n "$SPINNER_PID" ]]; then kill "$SPINNER_PID" 2>/dev/null || true; SPINNER_PID=""; printf "\r\e[K"; fi; }
+msg_info() { stop_spinner; spinner "$1" & SPINNER_PID=$!; }
+stop_spinner() {
+  if [[ -n "$SPINNER_PID" ]]; then
+    kill "$SPINNER_PID" 2>/dev/null || true
+    wait "$SPINNER_PID" 2>/dev/null || true
+    SPINNER_PID=""
+    printf '\r\e[K\e[?25h'
+  fi
+}
 msg_ok() { stop_spinner; echo -e " ${CM} ${GN}$1${CL}"; }
+msg_warn() { stop_spinner; echo -e " ${INFO} ${YW}$1${CL}"; }
 msg_error() { stop_spinner; echo -e " ${CROSS} ${RD}$1${CL}"; }
+msg_log() { echo -e "   \e[2m$1${CL}"; }
+
+# Everything that is not a status message goes here instead of the screen.
+LOG="/tmp/pinventory-lxc-$$.log"
+
+# Runs a command in the container with a neutral locale (the host's LANG may not exist there).
+ct() {
+  pct exec "$CT_ID" -- env LANG=C.UTF-8 LC_ALL=C.UTF-8 LANGUAGE= DEBIAN_FRONTEND=noninteractive \
+    APT_LISTCHANGES_FRONTEND=none "$@"
+}
+
+show_log_tail() {
+  [[ -s $LOG ]] || return 0
+  msg_log "Last lines of ${LOG}:"
+  tail -n 12 "$LOG" | while IFS= read -r l; do msg_log "$l"; done
+}
 die() { msg_error "$1"; exit 1; }
-trap 'stop_spinner; msg_error "Failed in line $LINENO: $BASH_COMMAND"' ERR
-trap stop_spinner EXIT
+trap 'stop_spinner; msg_error "Failed in line $LINENO: $BASH_COMMAND"; show_log_tail' ERR
+trap 'stop_spinner; printf "\e[?25h"' EXIT
 
 setting() { printf " ${INFO} %-18s ${BGN}%s${CL}\n" "$1" "$2"; }
 
@@ -165,7 +190,7 @@ download_template() {
   msg_ok "Using template ${TEMPLATE}"
   if ! pveam list "$TEMPLATE_STORAGE" | grep -q "$TEMPLATE"; then
     msg_info "Downloading ${TEMPLATE}"
-    pveam download "$TEMPLATE_STORAGE" "$TEMPLATE" >/dev/null
+    pveam download "$TEMPLATE_STORAGE" "$TEMPLATE" >>"$LOG" 2>&1
     msg_ok "Downloaded ${TEMPLATE}"
   fi
 }
@@ -189,11 +214,11 @@ create_container() {
   [[ -n $ROOT_PASSWORD ]] && args+=(--password "$ROOT_PASSWORD")
 
   msg_info "Creating LXC container ${CT_ID}"
-  pct create "$CT_ID" "${TEMPLATE_STORAGE}:vztmpl/${TEMPLATE}" "${args[@]}" >/dev/null
+  pct create "$CT_ID" "${TEMPLATE_STORAGE}:vztmpl/${TEMPLATE}" "${args[@]}" >>"$LOG" 2>&1
   msg_ok "Created LXC container ${CT_ID}"
 
   msg_info "Starting the container"
-  pct start "$CT_ID"
+  pct start "$CT_ID" >>"$LOG" 2>&1
   for _ in $(seq 1 30); do
     pct exec "$CT_ID" -- getent hosts github.com &>/dev/null && break
     sleep 2
@@ -203,36 +228,66 @@ create_container() {
 
   if [[ -z $ROOT_PASSWORD ]]; then
     # Like the community helper scripts: log in on the Proxmox console without a password.
-    pct exec "$CT_ID" -- bash -c "mkdir -p /etc/systemd/system/container-getty@1.service.d && cat >/etc/systemd/system/container-getty@1.service.d/override.conf <<'EOF'
+    ct bash -c "mkdir -p /etc/systemd/system/container-getty@1.service.d && cat >/etc/systemd/system/container-getty@1.service.d/override.conf <<'EOF'
 [Service]
 ExecStart=
 ExecStart=-/sbin/agetty --autologin root --noclear --keep-baud tty%I 115200,38400,9600 \$TERM
 EOF
-systemctl daemon-reload; systemctl restart container-getty@1.service" >/dev/null 2>&1 || true
+systemctl daemon-reload; systemctl restart container-getty@1.service" >>"$LOG" 2>&1 || true
   fi
 }
 
-install_app() {
+setup_os() {
+  local apt_opts="-o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold"
+
+  msg_info "Setting up the locale"
+  # The console inherits LANG=en_US.UTF-8 from the host – generate it so tools stop warning.
+  ct bash -c "apt-get update -qq && apt-get install -y -qq ${apt_opts} locales \
+    && sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen && locale-gen \
+    && update-locale LANG=en_US.UTF-8" >>"$LOG" 2>&1
+  msg_ok "Set up the locale (en_US.UTF-8)"
+
   msg_info "Updating the container OS"
-  pct exec "$CT_ID" -- bash -c "export DEBIAN_FRONTEND=noninteractive; apt-get update -qq && apt-get -y -qq dist-upgrade && apt-get install -y -qq curl ca-certificates" >/dev/null
+  ct bash -c "apt-get -y -qq ${apt_opts} dist-upgrade && apt-get install -y -qq ${apt_opts} curl ca-certificates" >>"$LOG" 2>&1
   msg_ok "Updated the container OS"
-  stop_spinner
-  echo -e " ${INFO} Installing ${APP} inside the container …"
-  local flags="--port ${APP_PORT}"
+}
+
+# Runs the installer inside the container and renders its progress (lines starting with @@).
+install_app() {
+  local flags="--port ${APP_PORT}" line status=0
   [[ $CHANNEL == dev ]] && flags+=" --dev"
-  pct exec "$CT_ID" -- bash -c "curl -fsSL ${RAW}/deploy/install.sh -o /tmp/pinventory-install.sh && bash /tmp/pinventory-install.sh install ${flags} | sed -n '/✔\|✖\|➜/p'; rm -f /tmp/pinventory-install.sh"
-  pct exec "$CT_ID" -- systemctl is-active -q pinventory || die "Pinventory is not running in the container – check: pct enter ${CT_ID}, then 'pinventory logs'."
+  ct curl -fsSL "${RAW}/deploy/install.sh" -o /root/pinventory-install.sh >>"$LOG" 2>&1 \
+    || die "Could not download the installer inside the container."
+
+  set +e
+  while IFS= read -r line; do
+    case $line in
+      "@@INFO "*) msg_info "${line#@@INFO }" ;;
+      "@@OK "*) msg_ok "${line#@@OK }" ;;
+      "@@WARN "*) msg_warn "${line#@@WARN }" ;;
+      "@@ERROR "*) msg_error "${line#@@ERROR }" ;;
+      "@@LOG "*) stop_spinner; msg_log "${line#@@LOG }" ;;
+      *) echo "$line" >>"$LOG" ;;
+    esac
+  done < <(ct env PINVENTORY_EMBEDDED=1 bash /root/pinventory-install.sh install ${flags} 2>&1; echo "@@EXIT $?")
+  stop_spinner
+  set -e
+
+  ct rm -f /root/pinventory-install.sh >/dev/null 2>&1 || true
+  ct systemctl is-active -q pinventory \
+    || die "Pinventory is not running in the container – check with: pct enter ${CT_ID}, then 'pinventory logs'."
 }
 
 finish() {
   local ip
   ip=$(pct exec "$CT_ID" -- hostname -I 2>/dev/null | awk '{print $1}')
+  rm -f "$LOG"
   echo
-  echo -e "${GN}  ${APP} is ready!${CL}"
+  echo -e "  ${GN}${APP} is ready!${CL}"
   echo
-  echo -e "  ${BOLD}Open in your browser:${CL}  ${BL}http://${ip:-<container-ip>}:${APP_PORT}${CL}"
-  echo -e "  ${BOLD}Update later:${CL}          ${BL}pct enter ${CT_ID}${CL}, then ${BL}update${CL}   (dev build: ${BL}update --dev${CL})"
-  echo -e "  ${BOLD}Data in the container:${CL} /var/lib/pinventory  (backups before every update in ./backups)"
+  echo -e "  ${BOLD}Open${CL}        ${BL}http://${ip:-<container-ip>}:${APP_PORT}${CL}"
+  echo -e "  ${BOLD}Update${CL}      ${BL}pct enter ${CT_ID}${CL}, then ${BL}update${CL}   \e[2m(development build: update --dev)${CL}"
+  echo -e "  ${BOLD}Data${CL}        /var/lib/pinventory in container ${CT_ID}  \e[2m(database backup before every update)${CL}"
   echo
 }
 
@@ -243,6 +298,7 @@ main() {
   choose_mode
   download_template
   create_container
+  setup_os
   install_app
   finish
 }

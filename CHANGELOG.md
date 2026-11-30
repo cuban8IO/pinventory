@@ -5,6 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- **LXC / Linux installer:** the service did not start (`CHDIR … Permission denied`) because the app folder was only
+  readable by root; the release packages now have the right permissions and the installer repairs them.
+- **Proxmox script:** no more locale warnings (`Setting locale failed`) and no apt output between the progress messages;
+  the container gets the `en_US.UTF-8` locale, details go to a log file that is shown on errors.
+- The service no longer uses systemd sandboxing, which fails in unprivileged containers without nesting.
+- `update` now always runs the newest installer from GitHub, so installer fixes reach existing installations.
+- If Pinventory does not start, the installer shows the last lines of the service log.
+
 ## [1.0.0] - 2026-11-29
 
 The first public release.

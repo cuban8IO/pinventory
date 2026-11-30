@@ -12,6 +12,7 @@ OUT=$(cd "$OUT" && pwd)
 
 for rid in linux-x64 linux-arm64; do
   stage=$(mktemp -d)
+  chmod 755 "$stage"   # mktemp creates 0700 – the archive root must be readable for the service user
   dotnet publish "$ROOT/src/Pinventory/Pinventory.csproj" -c Release -r "$rid" --self-contained true \
     -p:Version="$VERSION" -p:DebugType=none -o "$stage"
   echo "$VERSION" > "$stage/VERSION"
