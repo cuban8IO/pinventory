@@ -1,0 +1,90 @@
+@page "/account/setup"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout AccountLayout
+@using Microsoft.AspNetCore.Identity
+@inject SignInManager<AppUser> SignIn
+@inject UserManager<AppUser> Users
+@inject NavigationManager Nav
+
+<PageTitle>@L("Einrichtung") · Pinventory</PageTitle>
+
+<h1>@L("Willkommen bei Pinventory")</h1>
+<p class="account-lead">@L("Lege das erste Konto an. Es bekommt Administratorrechte und kann später weitere Benutzer anlegen.")</p>
+
+@if (errors.Count > 0)
+{
+    <div class="account-alert" role="alert">
+        @foreach (var e in errors)
+        {
+            <div>@e</div>
+        }
+    </div>
+}
+
+<EditForm Model="Input" method="post" OnSubmit="CreateAsync" FormName="setup" class="account-form">
+    <label>
+        <span>@L("Benutzername")</span>
+        <InputText @bind-Value="Input.UserName" autocomplete="username" required autofocus />
+    </label>
+    <label>
+        <span>@L("Passwort (mindestens 8 Zeichen)")</span>
+        <InputText type="password" @bind-Value="Input.Password" autocomplete="new-password" minlength="8" required />
+    </label>
+    <label>
+        <span>@L("Passwort wiederholen")</span>
+        <InputText type="password" @bind-Value="Input.Confirm" autocomplete="new-password" minlength="8" required />
+    </label>
+    <button type="submit" class="account-button">@L("Konto anlegen")</button>
+</EditForm>
+
+<p class="account-hint">@L("Tipp: Unter Konto & Sicherheit lässt sich danach die Zwei-Faktor-Anmeldung einschalten.")</p>
+
+@code {
+    [SupplyParameterFromForm] private SetupInput Input { get; set; } = default!;
+
+    private List<string> errors = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        // Nur solange es noch kein Konto gibt.
+        if (await Users.Users.AnyAsync()) Nav.NavigateTo("account/login");
+    }
+
+    private async Task CreateAsync()
+    {
+        errors.Clear();
+        var (password, confirm) = (Input.Password, Input.Confirm);
+        // Passwörter nie ins zurückgeschickte Formular schreiben.
+        Input.Password = Input.Confirm = "";
+        if (await Users.Users.AnyAsync())
+        {
+            Nav.NavigateTo("account/login");
+            return;
+        }
+        if (password != confirm)
+        {
+            errors.Add(L("Die Passwörter stimmen nicht überein."));
+            return;
+        }
+        var user = new AppUser { UserName = Input.UserName.Trim() };
+        var result = await Users.CreateAsync(user, password);
+        if (!result.Succeeded)
+        {
+            errors.AddRange(AccountHelper.Describe(result));
+            return;
+        }
+        await Users.AddToRoleAsync(user, Roles.Admin);
+        await SignIn.SignInAsync(user, isPersistent: true);
+        await AccountHelper.MarkLoginAsync(Users, user.UserName);
+        Nav.NavigateTo("/");
+    }
+
+    private sealed class SetupInput
+    {
+        public string UserName { get; set; } = "";
+        public string Password { get; set; } = "";
+        public string Confirm { get; set; } = "";
+    }
+}

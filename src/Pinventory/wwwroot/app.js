@@ -13,6 +13,8 @@ window.pinventory = {
         a.remove();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
+    /** Schickt ein Formular ab (z.B. Abmelden). */
+    submit: (id) => document.getElementById(id)?.submit(),
     focusLater: (selector, delay) => setTimeout(() => {
         const el = document.querySelector(selector);
         if (el && document.activeElement !== el) el.focus();

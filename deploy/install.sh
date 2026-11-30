@@ -369,6 +369,19 @@ cmd_update() {
   summary
 }
 
+# Emergency: new random password (and optionally no 2FA) for a user – runs the app once as the service user.
+cmd_reset_password() {
+  local user=$1 disable2fa=$2
+  need_root
+  [[ -n $user ]] || die "Usage: pinventory reset-password <username> [--disable-2fa]"
+  [[ -x "${APP_DIR}/Pinventory" ]] || die "Pinventory is not installed."
+  local envs=()
+  while IFS= read -r line; do [[ -n $line && $line != "#"* ]] && envs+=("$line"); done <"$ENV_FILE"
+  cd "$APP_DIR"
+  runuser -u "$SERVICE_USER" -- env "${envs[@]}" Logging__LogLevel__Default=Warning \
+    "${APP_DIR}/Pinventory" reset-password "$user" ${disable2fa:+--disable-2fa}
+}
+
 cmd_uninstall() {
   local purge=$1
   need_root
@@ -400,6 +413,8 @@ Commands:
   status                       Show service status
   logs                         Follow the log
   version                      Show the installed version
+  reset-password <user> [--disable-2fa]
+                               Set a new random password (e.g. when locked out)
   uninstall [--purge]          Remove Pinventory (--purge also deletes all data)
 EOF
 }
@@ -407,7 +422,8 @@ EOF
 main() {
   local command=${1:-install}
   [[ $# -gt 0 ]] && shift
-  local channel="" port=$DEFAULT_PORT force="" purge=""
+  local channel="" port=$DEFAULT_PORT force="" purge="" target_user="" disable2fa=""
+  if [[ $command == reset-password && $# -gt 0 && $1 != --* ]]; then target_user=$1; shift; fi
   while [[ $# -gt 0 ]]; do
     case $1 in
       --dev) channel=dev ;;
@@ -415,6 +431,7 @@ main() {
       --port) port=${2:?--port needs a value}; shift ;;
       --force) force=force ;;
       --purge) purge=purge ;;
+      --disable-2fa) disable2fa=yes ;;
       -h | --help) usage; exit 0 ;;
       *) usage; die "Unknown option: $1" ;;
     esac
@@ -429,6 +446,7 @@ main() {
     logs) journalctl -u "$SERVICE" -f ;;
     version) installed_version ;;
     uninstall) cmd_uninstall "$purge" ;;
+    reset-password) cmd_reset_password "$target_user" "$disable2fa" ;;
     help | -h | --help) usage ;;
     *) usage; die "Unknown command: $command" ;;
   esac

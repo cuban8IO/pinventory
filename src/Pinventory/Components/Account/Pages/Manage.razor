@@ -1,0 +1,227 @@
+@page "/account"
+@attribute [Authorize(Policy = Roles.UserPolicy)]
+@using Microsoft.AspNetCore.Identity
+@inject UserManager<AppUser> Users
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Nav
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject IConfiguration Config
+
+<PageTitle>@L("Konto & Sicherheit") · Pinventory</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-1">@L("Konto & Sicherheit")</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">@L("Passwort ändern und die Zwei-Faktor-Anmeldung per Authenticator-App einrichten.")</MudText>
+
+@if (!AuthSetup.IsEnabled(Config))
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">@L("Die Anmeldung ist abgeschaltet (Pinventory:Auth:Enabled=false).")</MudAlert>
+}
+else if (user is null)
+{
+    <MudProgressLinear Indeterminate="true" Color="Color.Primary" />
+}
+else
+{
+    <MudGrid Spacing="4">
+        <MudItem xs="12" md="5">
+            <MudPaper Outlined="true" Class="pa-4">
+                <div class="d-flex align-center gap-2 mb-3">
+                    <MudIcon Icon="@Icons.Material.Filled.Person" Color="Color.Primary" />
+                    <MudText Typo="Typo.h6">@user.UserName</MudText>
+                    @if (isAdmin)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@L("Administrator")</MudChip>
+                    }
+                </div>
+                <MudText Typo="Typo.subtitle2" Class="mb-2">@L("Passwort ändern")</MudText>
+                <MudTextField @bind-Value="currentPassword" Label="@L("Aktuelles Passwort")" InputType="InputType.Password" Variant="Variant.Outlined"
+                              Margin="Margin.Dense" Class="mb-2" />
+                <MudTextField @bind-Value="newPassword" Label="@L("Neues Passwort (mindestens 8 Zeichen)")" InputType="InputType.Password"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" />
+                <MudTextField @bind-Value="confirmPassword" Label="@L("Neues Passwort wiederholen")" InputType="InputType.Password"
+                              Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-3" />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Key" OnClick="ChangePasswordAsync"
+                           Disabled="@(string.IsNullOrEmpty(currentPassword) || string.IsNullOrEmpty(newPassword))">
+                    @L("Passwort ändern")
+                </MudButton>
+            </MudPaper>
+        </MudItem>
+
+        <MudItem xs="12" md="7">
+            <MudPaper Outlined="true" Class="pa-4">
+                <div class="d-flex align-center gap-2 mb-2">
+                    <MudIcon Icon="@Icons.Material.Filled.PhonelinkLock" Color="@(twoFactor ? Color.Success : Color.Default)" />
+                    <MudText Typo="Typo.h6">@L("Zwei-Faktor-Anmeldung")</MudText>
+                    <MudSpacer />
+                    <MudChip T="string" Size="Size.Small" Color="@(twoFactor ? Color.Success : Color.Default)" Variant="Variant.Outlined">
+                        @(twoFactor ? L("aktiv") : L("aus"))
+                    </MudChip>
+                </div>
+
+                @if (recoveryCodes is not null)
+                {
+                    <MudAlert Severity="Severity.Warning" Variant="Variant.Outlined" Class="mb-3">
+                        @L("Bewahre diese Wiederherstellungscodes sicher auf. Jeder funktioniert einmal, falls das Handy fehlt. Sie werden nur jetzt angezeigt.")
+                    </MudAlert>
+                    <div class="recovery-codes mb-3">
+                        @foreach (var rc in recoveryCodes)
+                        {
+                            <span>@rc</span>
+                        }
+                    </div>
+                    <div class="d-flex flex-wrap gap-2">
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" OnClick="DownloadCodesAsync">@L("Als Textdatei speichern")</MudButton>
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="FinishAsync">@L("Fertig – Codes sind gesichert")</MudButton>
+                    </div>
+                }
+                else if (twoFactor)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+                        @L("Bei der Anmeldung wird zusätzlich ein Code aus deiner Authenticator-App abgefragt.")
+                        @L("Noch {0} Wiederherstellungscodes übrig.", recoveryLeft)
+                    </MudText>
+                    <div class="d-flex flex-wrap gap-2">
+                        <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Refresh" OnClick="NewRecoveryCodesAsync">@L("Neue Wiederherstellungscodes")</MudButton>
+                        <MudButton Variant="Variant.Text" Color="Color.Error" StartIcon="@Icons.Material.Filled.LockOpen" OnClick="DisableAsync">@L("Zwei-Faktor-Anmeldung ausschalten")</MudButton>
+                    </div>
+                }
+                else if (setupKey is null)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">
+                        @L("Schütze dein Konto zusätzlich mit einem Code aus einer Authenticator-App wie Aegis, Google Authenticator, Microsoft Authenticator oder 2FAS.")
+                    </MudText>
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.QrCode2" OnClick="StartSetupAsync">@L("Einrichten")</MudButton>
+                }
+                else
+                {
+                    <MudText Typo="Typo.body2" Class="mb-3">@L("1. Scanne den QR-Code mit deiner Authenticator-App (oder gib den Schlüssel von Hand ein).")</MudText>
+                    <div class="d-flex flex-wrap align-center gap-4 mb-3">
+                        <img class="totp-qr" src="@qrDataUri" alt="@L("QR-Code für die Authenticator-App")" />
+                        <div>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L("Schlüssel")</MudText>
+                            <MudText Typo="Typo.body1" Style="font-family: ui-monospace, Consolas, monospace">@AccountHelper.FormatKey(setupKey)</MudText>
+                        </div>
+                    </div>
+                    <MudText Typo="Typo.body2" Class="mb-2">@L("2. Gib den 6-stelligen Code aus der App ein:")</MudText>
+                    <div class="d-flex align-center gap-2 flex-wrap">
+                        <MudTextField @bind-Value="verifyCode" Label="@L("Code")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="max-width: 10rem"
+                                      UserAttributes="@(new Dictionary<string, object?> { ["inputmode"] = "numeric", ["autocomplete"] = "one-time-code" })"
+                                      OnKeyDown="@(e => e.Key == "Enter" ? VerifyAsync() : Task.CompletedTask)" Immediate="true" />
+                        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="VerifyAsync" Disabled="@string.IsNullOrWhiteSpace(verifyCode)">@L("Bestätigen")</MudButton>
+                        <MudButton Variant="Variant.Text" OnClick="() => setupKey = null">@L("Abbrechen")</MudButton>
+                    </div>
+                }
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private AppUser? user;
+    private bool isAdmin;
+    private bool twoFactor;
+    private int recoveryLeft;
+    private string? currentPassword, newPassword, confirmPassword;
+    private string? setupKey, qrDataUri, verifyCode;
+    private List<string>? recoveryCodes;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthSetup.IsEnabled(Config)) return;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var state = await AuthState.GetAuthenticationStateAsync();
+        user = await Users.GetUserAsync(state.User);
+        if (user is null) return;
+        isAdmin = await Users.IsInRoleAsync(user, Roles.Admin);
+        twoFactor = await Users.GetTwoFactorEnabledAsync(user);
+        recoveryLeft = await Users.CountRecoveryCodesAsync(user);
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        if (user is null) return;
+        if (newPassword != confirmPassword)
+        {
+            Snackbar.Add(L("Die Passwörter stimmen nicht überein."), Severity.Warning);
+            return;
+        }
+        var result = await Users.ChangePasswordAsync(user, currentPassword!, newPassword!);
+        if (!result.Succeeded)
+        {
+            Snackbar.Add(string.Join(" ", AccountHelper.Describe(result)), Severity.Error);
+            return;
+        }
+        // Neues Anmelde-Cookie ausstellen, sonst endet die Sitzung beim nächsten Abgleich.
+        Nav.NavigateTo("account/refresh?returnUrl=%2Faccount%3Fchanged%3Dpassword", forceLoad: true);
+    }
+
+    private async Task StartSetupAsync()
+    {
+        if (user is null) return;
+        await Users.ResetAuthenticatorKeyAsync(user);
+        setupKey = await Users.GetAuthenticatorKeyAsync(user);
+        qrDataUri = LabelService.QrDataUri(AccountHelper.AuthenticatorUri(user.UserName!, setupKey!), 6);
+        verifyCode = null;
+    }
+
+    private async Task VerifyAsync()
+    {
+        if (user is null || string.IsNullOrWhiteSpace(verifyCode)) return;
+        var code = verifyCode.Replace(" ", "").Replace("-", "");
+        if (!await Users.VerifyTwoFactorTokenAsync(user, Users.Options.Tokens.AuthenticatorTokenProvider, code))
+        {
+            Snackbar.Add(L("Der Code stimmt nicht. Uhrzeit von Handy und Server prüfen."), Severity.Error);
+            return;
+        }
+        await Users.SetTwoFactorEnabledAsync(user, true);
+        recoveryCodes = (await Users.GenerateNewTwoFactorRecoveryCodesAsync(user, 10))?.ToList() ?? [];
+        twoFactor = true;
+        setupKey = null;
+        Snackbar.Add(L("Zwei-Faktor-Anmeldung ist eingeschaltet."), Severity.Success);
+    }
+
+    private async Task NewRecoveryCodesAsync()
+    {
+        if (user is null) return;
+        recoveryCodes = (await Users.GenerateNewTwoFactorRecoveryCodesAsync(user, 10))?.ToList() ?? [];
+    }
+
+    private async Task DownloadCodesAsync()
+    {
+        if (recoveryCodes is null) return;
+        var text = $"Pinventory – {user?.UserName}\n{L("Wiederherstellungscodes (jeder funktioniert einmal)")}\n\n{string.Join("\n", recoveryCodes)}\n";
+        await JS.InvokeVoidAsync("pinventory.download", "pinventory-recovery-codes.txt", text, "text/plain;charset=utf-8");
+    }
+
+    private void FinishAsync()
+    {
+        recoveryCodes = null;
+        // Sicherheitsstempel hat sich geändert – Anmelde-Cookie erneuern.
+        Nav.NavigateTo("account/refresh?returnUrl=%2Faccount", forceLoad: true);
+    }
+
+    private async Task DisableAsync()
+    {
+        if (user is null) return;
+        var ok = await Dialogs.ShowMessageBoxAsync(L("Zwei-Faktor-Anmeldung ausschalten"),
+            L("Danach reicht wieder das Passwort zur Anmeldung. Fortfahren?"), yesText: L("Ausschalten"), cancelText: L("Abbrechen"));
+        if (ok != true) return;
+        await Users.SetTwoFactorEnabledAsync(user, false);
+        await Users.ResetAuthenticatorKeyAsync(user);
+        Nav.NavigateTo("account/refresh?returnUrl=%2Faccount", forceLoad: true);
+    }
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    [SupplyParameterFromQuery(Name = "changed")] private string? Changed { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Changed == "password") Snackbar.Add(L("Passwort geändert."), Severity.Success);
+    }
+}

@@ -1,0 +1,84 @@
+@page "/account/login-2fa"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout AccountLayout
+@using Microsoft.AspNetCore.Identity
+@inject SignInManager<AppUser> SignIn
+@inject UserManager<AppUser> Users
+@inject NavigationManager Nav
+
+<PageTitle>@L("Bestätigungscode") · Pinventory</PageTitle>
+
+<h1>@L("Bestätigungscode")</h1>
+<p class="account-lead">@L("Gib den 6-stelligen Code aus deiner Authenticator-App ein.")</p>
+
+@if (error is not null)
+{
+    <div class="account-alert" role="alert">@error</div>
+}
+
+<EditForm Model="Input" method="post" OnSubmit="VerifyAsync" FormName="login-2fa" class="account-form">
+    <label>
+        <span>@L("Code")</span>
+        <InputText @bind-Value="Input.Code" autocomplete="one-time-code" inputmode="numeric" maxlength="7" pattern="[0-9 ]*"
+                   class="account-code" required autofocus />
+    </label>
+    <label class="account-check">
+        <InputCheckbox @bind-Value="Input.RememberMachine" />
+        <span>@L("Diesem Gerät 30 Tage vertrauen")</span>
+    </label>
+    <button type="submit" class="account-button">@L("Bestätigen")</button>
+</EditForm>
+
+<p class="account-hint">
+    @L("Kein Zugriff auf die App?")
+    <a href="@($"account/login-recovery?returnUrl={Uri.EscapeDataString(Target)}")">@L("Mit Wiederherstellungscode anmelden")</a>
+</p>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] private CodeInput Input { get; set; } = default!;
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+    [SupplyParameterFromQuery] private bool RememberMe { get; set; }
+
+    private string? error;
+    private string Target => AuthSetup.IsLocal(ReturnUrl) ? ReturnUrl! : "/";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        // Ohne vorherige Passwort-Anmeldung gibt es nichts zu bestätigen.
+        if (await SignIn.GetTwoFactorAuthenticationUserAsync() is null) Nav.NavigateTo("account/login");
+    }
+
+    private async Task VerifyAsync()
+    {
+        var user = await SignIn.GetTwoFactorAuthenticationUserAsync();
+        if (user is null)
+        {
+            Nav.NavigateTo("account/login");
+            return;
+        }
+        var code = Input.Code.Replace(" ", "").Replace("-", "");
+        var result = await SignIn.TwoFactorAuthenticatorSignInAsync(code, RememberMe, Input.RememberMachine);
+        if (result.Succeeded)
+        {
+            await AccountHelper.MarkLoginAsync(Users, user.UserName!);
+            Nav.NavigateTo(Target);
+        }
+        else if (result.IsLockedOut)
+        {
+            error = L("Zu viele Fehlversuche – das Konto ist für 5 Minuten gesperrt.");
+        }
+        else
+        {
+            error = L("Der Code stimmt nicht. Uhrzeit von Handy und Server prüfen.");
+        }
+    }
+
+    private sealed class CodeInput
+    {
+        public string Code { get; set; } = "";
+        public bool RememberMachine { get; set; }
+    }
+}

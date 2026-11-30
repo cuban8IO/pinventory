@@ -28,6 +28,24 @@
             <MudIconButton Icon="@(isDarkMode ? Icons.Material.Filled.LightMode : Icons.Material.Filled.DarkMode)"
                            Color="Color.Inherit" OnClick="() => isDarkMode = !isDarkMode" />
         </MudTooltip>
+        <AuthorizeView>
+            <Authorized>
+                <MudMenu Icon="@Icons.Material.Filled.AccountCircle" Color="Color.Inherit" AnchorOrigin="Origin.BottomRight"
+                         TransformOrigin="Origin.TopRight" Dense="true" aria-label="@L("Konto")">
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary px-4 pt-2 d-block">@L("Angemeldet als")</MudText>
+                    <MudText Typo="Typo.subtitle2" Class="px-4 pb-2 d-block">@context.User.Identity?.Name</MudText>
+                    <MudDivider />
+                    <MudMenuItem Href="account" Icon="@Icons.Material.Filled.Security">@L("Konto & Sicherheit")</MudMenuItem>
+                    <AuthorizeView Policy="@Roles.AdminPolicy" Context="admin">
+                        <MudMenuItem Href="settings/users" Icon="@Icons.Material.Filled.People">@L("Benutzer verwalten")</MudMenuItem>
+                    </AuthorizeView>
+                    <MudMenuItem OnClick="LogoutAsync" Icon="@Icons.Material.Filled.Logout">@L("Abmelden")</MudMenuItem>
+                </MudMenu>
+                <form id="logout-form" action="account/logout" method="post" style="display: none">
+                    <AntiforgeryToken />
+                </form>
+            </Authorized>
+        </AuthorizeView>
     </MudAppBar>
 
     <MudDrawer @bind-Open="drawerOpen" ClipMode="DrawerClipMode.Always" Elevation="0" Class="app-drawer" Variant="@DrawerVariant.Responsive">
@@ -61,6 +79,10 @@
             StateHasChanged();
         }
     }
+
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    private async Task LogoutAsync() => await JS.InvokeVoidAsync("pinventory.submit", "logout-form");
 
     /// <summary>Sprache wechseln: Cookie setzen (über /culture) und die aktuelle Seite neu laden.</summary>
     private void SetLanguage(string language) =>

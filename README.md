@@ -152,12 +152,30 @@ Environment variables (Docker/LXC) work as well – use `__` as separator:
 | `Pinventory__UpdateCheck` | `true` | Check GitHub for new releases (at most every 6 hours) |
 | `Pinventory__StarterDataLanguage` | `en` | Language of the starter categories/packages for a **new** database (`de` for German) |
 | `Pinventory__Https__Enabled` / `__Port` | `false` / `5286` | HTTPS – easier to set up under *Settings → HTTPS & certificate* |
+| `Pinventory__Auth__Enabled` | `true` | Sign-in with username and password. `false` only behind a reverse proxy that authenticates |
 
 **HTTPS:** under *Settings → HTTPS & certificate* you can create a self-signed certificate (or upload a PFX / PEM such
 as Let's Encrypt), enable HTTPS on its own port and restart the app. Download the `.crt` to trust it on your phone.
 
-**Security note:** Pinventory has no user accounts. Run it in your home network or behind a reverse proxy with
-authentication – not directly on the internet.
+## Users and sign-in
+
+- On the first start Pinventory asks you to **create the first account** – it becomes an administrator.
+- **Two-factor sign-in (2FA):** account menu (top right) → *Account & security* → *Set up*. Scan the QR code with an
+  authenticator app (Aegis, 2FAS, Google or Microsoft Authenticator …) and keep the 10 recovery codes safe.
+- **Administrators** manage users under *Settings → Users* (add, reset password, reset 2FA, unlock, delete) and are the
+  only ones who can change settings or download backups. Everyone else can use the inventory as usual.
+- Five wrong passwords lock an account for 5 minutes. "Stay signed in" keeps you signed in for 30 days.
+
+**Locked out?** Set a new random password from the command line (add `--disable-2fa` to turn off 2FA as well):
+
+```bash
+pinventory reset-password <username>                                              # LXC / Linux installer
+docker exec pinventory dotnet Pinventory.dll reset-password <username>              # Docker
+dotnet run --project src/Pinventory -- reset-password <username>                    # from source
+```
+
+Even with sign-in enabled, run Pinventory in your home network or behind a VPN / reverse proxy rather than exposing it
+directly to the internet.
 
 ## Backup and restore
 

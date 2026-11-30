@@ -5,6 +5,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Sign-in** with username and password: first-run setup of an administrator account, user management for
+  administrators (add, reset password, reset 2FA, unlock, delete), roles *Administrator* and *User*, lockout after five
+  wrong passwords, "stay signed in" for 30 days. Settings and backups are for administrators only.
+- **Two-factor authentication (2FA)** with an authenticator app (TOTP, QR code) and 10 recovery codes.
+- Emergency command `reset-password <user> [--disable-2fa]` (`pinventory reset-password` in LXC/Linux installs).
+
 ### Fixed
 
 - **LXC / Linux installer:** the service did not start (`CHDIR … Permission denied`) because the app folder was only

@@ -1,0 +1,95 @@
+@page "/account/login"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout AccountLayout
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.AspNetCore.Authentication
+@inject SignInManager<AppUser> SignIn
+@inject UserManager<AppUser> Users
+@inject NavigationManager Nav
+
+<PageTitle>@L("Anmelden") · Pinventory</PageTitle>
+
+<h1>@L("Anmelden")</h1>
+<p class="account-lead">@L("Melde dich mit deinem Benutzernamen und Passwort an.")</p>
+
+@if (error is not null)
+{
+    <div class="account-alert" role="alert">@error</div>
+}
+
+<EditForm Model="Input" method="post" OnSubmit="LoginAsync" FormName="login" class="account-form">
+    <label>
+        <span>@L("Benutzername")</span>
+        <InputText @bind-Value="Input.UserName" autocomplete="username" required autofocus />
+    </label>
+    <label>
+        <span>@L("Passwort")</span>
+        <InputText type="password" @bind-Value="Input.Password" autocomplete="current-password" required />
+    </label>
+    <label class="account-check">
+        <InputCheckbox @bind-Value="Input.RememberMe" />
+        <span>@L("Angemeldet bleiben (30 Tage)")</span>
+    </label>
+    <button type="submit" class="account-button">@L("Anmelden")</button>
+</EditForm>
+
+<p class="account-hint">@L("Passwort vergessen? Ein Administrator kann es unter Einstellungen → Benutzer zurücksetzen.")</p>
+
+@code {
+    [CascadingParameter] private HttpContext HttpContext { get; set; } = default!;
+    [SupplyParameterFromForm] private LoginInput Input { get; set; } = default!;
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private string? error;
+
+    private string Target => AuthSetup.IsLocal(ReturnUrl) ? ReturnUrl! : "/";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        if (!HttpMethods.IsGet(HttpContext.Request.Method)) return;
+        if (!await Users.Users.AnyAsync())
+        {
+            Nav.NavigateTo("account/setup");
+            return;
+        }
+        if (HttpContext.User.Identity?.IsAuthenticated == true)
+        {
+            Nav.NavigateTo(Target);
+            return;
+        }
+        await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+    }
+
+    private async Task LoginAsync()
+    {
+        var result = await SignIn.PasswordSignInAsync(Input.UserName.Trim(), Input.Password, Input.RememberMe, lockoutOnFailure: true);
+        if (result.Succeeded)
+        {
+            await AccountHelper.MarkLoginAsync(Users, Input.UserName.Trim());
+            Nav.NavigateTo(Target);
+        }
+        else if (result.RequiresTwoFactor)
+        {
+            Nav.NavigateTo($"account/login-2fa?returnUrl={Uri.EscapeDataString(Target)}&rememberMe={Input.RememberMe}");
+        }
+        else if (result.IsLockedOut)
+        {
+            error = L("Zu viele Fehlversuche – das Konto ist für 5 Minuten gesperrt.");
+        }
+        else
+        {
+            error = L("Benutzername oder Passwort ist falsch.");
+        }
+        // Passwort nie ins zurückgeschickte Formular schreiben.
+        Input.Password = "";
+    }
+
+    private sealed class LoginInput
+    {
+        public string UserName { get; set; } = "";
+        public string Password { get; set; } = "";
+        public bool RememberMe { get; set; }
+    }
+}

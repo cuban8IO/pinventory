@@ -1,8 +1,10 @@
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
 namespace Pinventory.Data;
 
-public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) : DbContext(options)
+public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) : IdentityDbContext<AppUser>(options)
 {
     public DbSet<Part> Parts => Set<Part>();
     public DbSet<PartVariant> PartVariants => Set<PartVariant>();
@@ -20,6 +22,8 @@ public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) 
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        base.OnModelCreating(modelBuilder);
+
         modelBuilder.Entity<Category>(e =>
         {
             e.HasOne(c => c.Parent).WithMany(c => c.Children)

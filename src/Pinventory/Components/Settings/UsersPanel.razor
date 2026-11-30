@@ -1,0 +1,210 @@
+@using Microsoft.AspNetCore.Identity
+@inject UserManager<AppUser> Users
+@inject AuthenticationStateProvider AuthState
+@inject ISnackbar Snackbar
+@inject IDialogService Dialogs
+@inject IConfiguration Config
+
+@if (!AuthSetup.IsEnabled(Config))
+{
+    <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+        @L("Die Anmeldung ist abgeschaltet (Pinventory:Auth:Enabled=false). Jeder im Netz kann die App ohne Konto nutzen.")
+    </MudAlert>
+}
+else
+{
+    <MudGrid Spacing="4">
+        <MudItem xs="12" md="8">
+            <MudText Typo="Typo.h6" Class="mb-2">@L("Benutzer")</MudText>
+            <MudSimpleTable Dense="true" Hover="true" Outlined="true" Elevation="0">
+                <thead>
+                    <tr>
+                        <th>@L("Benutzername")</th>
+                        <th>@L("Rolle")</th>
+                        <th>@L("2FA")</th>
+                        <th>@L("Letzte Anmeldung")</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var row in rows)
+                    {
+                        var r = row;
+                        <tr>
+                            <td>
+                                <b>@r.User.UserName</b>
+                                @if (r.User.Id == currentUserId)
+                                {
+                                    <MudText Typo="Typo.caption" Class="mud-text-secondary ml-1" Inline="true">(@L("du"))</MudText>
+                                }
+                                @if (r.Locked)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined" Class="ml-1">@L("gesperrt")</MudChip>
+                                }
+                            </td>
+                            <td>@(r.IsAdmin ? L("Administrator") : L("Benutzer"))</td>
+                            <td>
+                                <MudIcon Icon="@(r.TwoFactor ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.RemoveCircleOutline)"
+                                         Color="@(r.TwoFactor ? Color.Success : Color.Default)" Size="Size.Small" />
+                            </td>
+                            <td><MudText Typo="Typo.caption">@(r.User.LastLoginAt?.ToLocalTime().ToString("g") ?? "–")</MudText></td>
+                            <td style="text-align: right; white-space: nowrap">
+                                <MudMenu Icon="@Icons.Material.Filled.MoreVert" Size="Size.Small" Dense="true" AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight">
+                                    <MudMenuItem Icon="@Icons.Material.Filled.Key" OnClick="@(() => ResetPasswordAsync(r))">@L("Passwort zurücksetzen")</MudMenuItem>
+                                    <MudMenuItem Icon="@Icons.Material.Filled.AdminPanelSettings" OnClick="@(() => ToggleAdminAsync(r))">
+                                        @(r.IsAdmin ? L("Adminrechte entziehen") : L("Zum Administrator machen"))
+                                    </MudMenuItem>
+                                    @if (r.TwoFactor)
+                                    {
+                                        <MudMenuItem Icon="@Icons.Material.Filled.PhonelinkErase" OnClick="@(() => ResetTwoFactorAsync(r))">@L("2FA zurücksetzen")</MudMenuItem>
+                                    }
+                                    @if (r.Locked)
+                                    {
+                                        <MudMenuItem Icon="@Icons.Material.Filled.LockOpen" OnClick="@(() => UnlockAsync(r))">@L("Entsperren")</MudMenuItem>
+                                    }
+                                    <MudMenuItem Icon="@Icons.Material.Filled.Delete" IconColor="Color.Error" OnClick="@(() => DeleteAsync(r))"
+                                                 Disabled="@(r.User.Id == currentUserId)">@L("Löschen")</MudMenuItem>
+                                </MudMenu>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+
+            @if (shownPassword is not null)
+            {
+                <MudAlert Severity="Severity.Success" Variant="Variant.Outlined" Class="mt-3" ShowCloseIcon="true" CloseIconClicked="() => shownPassword = null">
+                    @L("Neues Passwort für {0}:", shownPassword.Value.User) <b style="font-family: ui-monospace, Consolas, monospace">@shownPassword.Value.Password</b>
+                    – @L("nur jetzt sichtbar, bitte weitergeben und nach der Anmeldung ändern lassen.")
+                </MudAlert>
+            }
+        </MudItem>
+
+        <MudItem xs="12" md="4">
+            <MudText Typo="Typo.h6" Class="mb-2">@L("Benutzer anlegen")</MudText>
+            <MudTextField @bind-Value="newName" Label="@L("Benutzername")" Variant="Variant.Outlined" Margin="Margin.Dense" Class="mb-2" Immediate="true" />
+            <MudTextField @bind-Value="newPassword" Label="@L("Passwort (leer = zufällig erzeugen)")" Variant="Variant.Outlined" Margin="Margin.Dense"
+                          InputType="InputType.Password" Class="mb-2" />
+            <MudCheckBox T="bool" @bind-Value="newIsAdmin" Label="@L("Administrator")" Dense="true" Color="Color.Primary" />
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PersonAdd" OnClick="CreateAsync"
+                       Disabled="@string.IsNullOrWhiteSpace(newName)" Class="mt-2">@L("Anlegen")</MudButton>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-4">
+                @L("Administratoren dürfen Einstellungen ändern, Benutzer verwalten und Sicherungen laden. Alle anderen können das Lager normal nutzen.")
+            </MudText>
+        </MudItem>
+    </MudGrid>
+}
+
+@code {
+    private record Row(AppUser User, bool IsAdmin, bool TwoFactor, bool Locked);
+
+    private List<Row> rows = [];
+    private string? currentUserId;
+    private string? newName, newPassword;
+    private bool newIsAdmin;
+    private (string User, string Password)? shownPassword;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (!AuthSetup.IsEnabled(Config)) return;
+        var state = await AuthState.GetAuthenticationStateAsync();
+        currentUserId = Users.GetUserId(state.User);
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        var list = await Users.Users.OrderBy(u => u.UserName).ToListAsync();
+        rows = [];
+        foreach (var u in list)
+            rows.Add(new Row(u, await Users.IsInRoleAsync(u, Roles.Admin), u.TwoFactorEnabled,
+                u.LockoutEnd is { } end && end > DateTimeOffset.UtcNow));
+    }
+
+    private int AdminCount => rows.Count(r => r.IsAdmin);
+
+    private async Task CreateAsync()
+    {
+        var password = string.IsNullOrWhiteSpace(newPassword) ? AuthSetup.GeneratePassword() : newPassword;
+        var user = new AppUser { UserName = newName!.Trim() };
+        var result = await Users.CreateAsync(user, password);
+        if (!result.Succeeded)
+        {
+            Snackbar.Add(string.Join(" ", AccountHelper.Describe(result)), Severity.Error);
+            return;
+        }
+        if (newIsAdmin) await Users.AddToRoleAsync(user, Roles.Admin);
+        if (string.IsNullOrWhiteSpace(newPassword)) shownPassword = (user.UserName, password);
+        Snackbar.Add(L("Benutzer \"{0}\" angelegt.", user.UserName), Severity.Success);
+        newName = newPassword = null;
+        newIsAdmin = false;
+        await LoadAsync();
+    }
+
+    private async Task ResetPasswordAsync(Row r)
+    {
+        var ok = await Dialogs.ShowMessageBoxAsync(L("Passwort zurücksetzen"),
+            L("Für \"{0}\" wird ein neues zufälliges Passwort erzeugt. Fortfahren?", r.User.UserName!), yesText: L("Zurücksetzen"), cancelText: L("Abbrechen"));
+        if (ok != true) return;
+        var password = AuthSetup.GeneratePassword();
+        await Users.RemovePasswordAsync(r.User);
+        var result = await Users.AddPasswordAsync(r.User, password);
+        if (!result.Succeeded)
+        {
+            Snackbar.Add(string.Join(" ", AccountHelper.Describe(result)), Severity.Error);
+            return;
+        }
+        await Users.SetLockoutEndDateAsync(r.User, null);
+        await Users.UpdateSecurityStampAsync(r.User);
+        shownPassword = (r.User.UserName!, password);
+        await LoadAsync();
+    }
+
+    private async Task ToggleAdminAsync(Row r)
+    {
+        if (r.IsAdmin && AdminCount <= 1)
+        {
+            Snackbar.Add(L("Es muss mindestens einen Administrator geben."), Severity.Warning);
+            return;
+        }
+        if (r.IsAdmin) await Users.RemoveFromRoleAsync(r.User, Roles.Admin);
+        else await Users.AddToRoleAsync(r.User, Roles.Admin);
+        await Users.UpdateSecurityStampAsync(r.User);
+        Snackbar.Add(L("Rolle von \"{0}\" geändert.", r.User.UserName!), Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task ResetTwoFactorAsync(Row r)
+    {
+        var ok = await Dialogs.ShowMessageBoxAsync(L("2FA zurücksetzen"),
+            L("\"{0}\" kann sich danach nur mit dem Passwort anmelden und 2FA neu einrichten. Fortfahren?", r.User.UserName!),
+            yesText: L("Zurücksetzen"), cancelText: L("Abbrechen"));
+        if (ok != true) return;
+        await Users.SetTwoFactorEnabledAsync(r.User, false);
+        await Users.ResetAuthenticatorKeyAsync(r.User);
+        Snackbar.Add(L("2FA für \"{0}\" zurückgesetzt.", r.User.UserName!), Severity.Success);
+        await LoadAsync();
+    }
+
+    private async Task UnlockAsync(Row r)
+    {
+        await Users.SetLockoutEndDateAsync(r.User, null);
+        await Users.ResetAccessFailedCountAsync(r.User);
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync(Row r)
+    {
+        if (r.IsAdmin && AdminCount <= 1)
+        {
+            Snackbar.Add(L("Es muss mindestens einen Administrator geben."), Severity.Warning);
+            return;
+        }
+        var ok = await Dialogs.ShowMessageBoxAsync(L("Benutzer löschen"), L("\"{0}\" wirklich löschen?", r.User.UserName!),
+            yesText: L("Löschen"), cancelText: L("Abbrechen"));
+        if (ok != true) return;
+        await Users.DeleteAsync(r.User);
+        Snackbar.Add(L("\"{0}\" gelöscht.", r.User.UserName!), Severity.Info);
+        await LoadAsync();
+    }
+}

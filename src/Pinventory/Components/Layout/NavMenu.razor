@@ -11,5 +11,7 @@
 </MudNavMenu>
 <MudDivider Class="my-2" />
 <MudNavMenu>
-    <MudNavLink Href="settings" Icon="@Icons.Material.Filled.Settings">@L("Einstellungen")</MudNavLink>
+    <AuthorizeView Policy="@Roles.AdminPolicy">
+        <MudNavLink Href="settings" Icon="@Icons.Material.Filled.Settings">@L("Einstellungen")</MudNavLink>
+    </AuthorizeView>
 </MudNavMenu>

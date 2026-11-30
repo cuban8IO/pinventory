@@ -1,5 +1,6 @@
 @page "/settings"
 @page "/settings/{Tab}"
+@attribute [Authorize(Policy = Roles.AdminPolicy)]
 @inject NavigationManager Nav
 
 <PageTitle>@L("Einstellungen · Pinventory")</PageTitle>
@@ -20,6 +21,9 @@
     <MudTabPanel Text="@L("HTTPS & Zertifikat")" Icon="@Icons.Material.Filled.Lock">
         <CertificateSettings />
     </MudTabPanel>
+    <MudTabPanel Text="@L("Benutzer")" Icon="@Icons.Material.Filled.People">
+        <UsersPanel />
+    </MudTabPanel>
     <MudTabPanel Text="@L("Daten & Sicherung")" Icon="@Icons.Material.Filled.Storage">
         <DataSettings />
     </MudTabPanel>
@@ -29,7 +33,7 @@
 </MudTabs>
 
 @code {
-    private static readonly string[] Tabs = ["general", "mouser", "https", "data", "about"];
+    private static readonly string[] Tabs = ["general", "mouser", "https", "users", "data", "about"];
 
     [Parameter] public string? Tab { get; set; }
 
