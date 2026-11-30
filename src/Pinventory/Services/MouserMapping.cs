@@ -110,6 +110,9 @@ public static partial class MouserMapping
         foreach (var p in passives.Where(p => StarterData.CategoryNames(p.Category).Any(chain.Contains)))
         {
             value = FormatValue(quantities, p.Unit);
+            // Widerstände: manche Beschreibungen nennen den Wert ohne Einheit ("… 1% 10K").
+            if (value is null && p.Unit == "Ω" && BareResistance(part.Description) is { } ohms)
+                value = FormatValue([new Quantity(ohms, "Ω")], "Ω");
             if (value is not null) { name = L(p.Name); break; }
         }
 
@@ -221,6 +224,17 @@ public static partial class MouserMapping
             _ => 1,
         };
         return (m.Groups[2].Value, factor);
+    }
+
+    [GeneratedRegex(@"(?<![\w.,/])(\d+(?:[.,]\d+)?)\s?(MEG|[kKM])(?![\w%])")]
+    private static partial Regex BareResistancePattern();
+
+    /// <summary>Wert wie "10K", "4.7K" oder "1M" ohne Einheit – nur für Widerstände sinnvoll.</summary>
+    private static double? BareResistance(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || BareResistancePattern().Match(text) is not { Success: true } m) return null;
+        if (!double.TryParse(m.Groups[1].Value.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var number)) return null;
+        return number * (m.Groups[2].Value is "M" or "MEG" ? 1e6 : 1e3);
     }
 
     /// <summary>Wert mit passendem Vorsatz, z.B. 10000 Ω → "10kΩ", 1e-7 F → "100nF", 4.7e-6 H → "4,7µH".</summary>

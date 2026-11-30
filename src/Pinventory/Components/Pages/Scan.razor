@@ -1,0 +1,404 @@
+@page "/scan"
+@implements IAsyncDisposable
+@using Pinventory.Services.Scanning
+@inject ScanService Scanner
+@inject BarcodeImageDecoder Decoder
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+@inject IJSRuntime JS
+@inject ISnackbar Snackbar
+@inject MouserClient Mouser
+
+<PageTitle>@L("Etiketten scannen") · Pinventory</PageTitle>
+
+<MudText Typo="Typo.h4" Class="mb-1">@L("Etiketten scannen")</MudText>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+    @L("Tütenetiketten von Mouser, DigiKey und LCSC scannen: Das Bauteil wird erkannt, bei Bedarf mit Mouser-Daten angelegt und mit der Menge vom Etikett eingelagert.")
+</MudText>
+
+<MudGrid Spacing="3">
+    <MudItem xs="12" md="5">
+        <MudPaper Outlined="true" Class="pa-4">
+            <LocationPicker Locations="locationTree" Value="locationId" ValueChanged="v => locationId = v" Label="@L("Einlagern in")"
+                            HelperText="@L("Tipp: das QR-Etikett einer Box scannen, um sie auszuwählen")" />
+
+            <MudTextField @ref="inputField" @bind-Value="manual" Label="@L("Scannerfeld")" Variant="Variant.Outlined" Class="mt-4"
+                          Placeholder="@L("Handscanner hier hineinscannen oder Teilenummer tippen")" Immediate="true"
+                          Adornment="Adornment.End" AdornmentIcon="@Icons.Material.Filled.KeyboardReturn" OnAdornmentClick="SubmitManualAsync"
+                          OnKeyDown="OnInputKeyDown" AutoFocus="true" autocomplete="off" />
+
+            <div class="d-flex flex-wrap gap-2 mt-3">
+                <MudButton Variant="@(cameraOn ? Variant.Filled : Variant.Outlined)" Color="Color.Primary" OnClick="ToggleCameraAsync"
+                           StartIcon="@(cameraOn ? Icons.Material.Filled.VideocamOff : Icons.Material.Filled.QrCodeScanner)"
+                           Disabled="@(cameraState is not "ok")">
+                    @(cameraOn ? L("Kamera aus") : L("Live-Kamera"))
+                </MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.PhotoCamera" OnClick="TakePhotoAsync"
+                           Disabled="busy">
+                    @L("Foto aufnehmen")
+                </MudButton>
+                <InputFile id="scan-photo" accept="image/*" capture="environment" OnChange="PhotoAsync" style="display: none" />
+            </div>
+            @if (cameraHint is not null)
+            {
+                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">@cameraHint</MudText>
+            }
+
+            <div class="scan-video-wrap @(cameraOn ? "" : "d-none")">
+                <video id="scan-video" class="scan-video" muted playsinline></video>
+                <div class="scan-frame"></div>
+            </div>
+
+            <MudSwitch T="bool" @bind-Value="autoStock" Color="Color.Primary" Class="mt-3"
+                       Label="@L("Bekannte Bauteile sofort einlagern (ohne Bestätigung)")" />
+        </MudPaper>
+    </MudItem>
+
+    <MudItem xs="12" md="7">
+        @if (busy)
+        {
+            <MudPaper Outlined="true" Class="pa-4">
+                <MudProgressLinear Indeterminate="true" Color="Color.Primary" Class="mb-2" />
+                <MudText Typo="Typo.body2">@busyText</MudText>
+            </MudPaper>
+        }
+        else if (pending is null)
+        {
+            <MudPaper Outlined="true" Class="pa-6 d-flex flex-column align-center scan-empty">
+                <MudIcon Icon="@Icons.Material.Filled.QrCode2" Size="Size.Large" Color="Color.Primary" />
+                <MudText Typo="Typo.body1" Class="mt-2">@L("Bereit – scanne ein Etikett.")</MudText>
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L("DataMatrix (Mouser, DigiKey), QR-Code (LCSC) oder Barcode mit Teilenummer")</MudText>
+            </MudPaper>
+        }
+        else
+        {
+            var label = pending.Label;
+            <MudPaper Outlined="true" Class="pa-4 scan-result">
+                <div class="d-flex align-center gap-2 mb-2 flex-wrap">
+                    <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">@SourceName(label.Source)</MudChip>
+                    @if (pending.IsKnown)
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Success">@L("im Lager")</MudChip>
+                    }
+                    else
+                    {
+                        <MudChip T="string" Size="Size.Small" Color="Color.Warning">@L("neu")</MudChip>
+                    }
+                </div>
+
+                @if (pending.Variant is { } v)
+                {
+                    <MudLink Href="@($"parts/{v.PartId}")" Typo="Typo.h6">@Inventory.Title(v.Part?.Name, v.Part?.Value)</MudLink>
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@Inventory.Describe(v, v.Package?.Name)</MudText>
+                }
+                else
+                {
+                    <MudText Typo="Typo.h6">@(Inventory.Title(pending.Name, pending.Value) is { Length: > 0 } t ? t : L("Unbekanntes Bauteil"))</MudText>
+                    @if (pending.Mouser is { } m)
+                    {
+                        <MudText Typo="Typo.body2" Class="mud-text-secondary">@m.Description</MudText>
+                        <MudText Typo="Typo.caption" Class="d-block mt-1">
+                            @(CategoryPath(pending.CategoryId) ?? L("Kategorie offen")) · @(PackageName(pending.PackageId) ?? L("ohne Bauform"))
+                        </MudText>
+                    }
+                    else if (pending.Error is not null)
+                    {
+                        <MudAlert Severity="Severity.Warning" Dense="true" Class="mt-2">@pending.Error</MudAlert>
+                    }
+                    else if (!Mouser.IsConfigured)
+                    {
+                        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">@L("Ohne Mouser-Schlüssel wird das Bauteil nur mit Teilenummer angelegt.")</MudText>
+                    }
+                }
+
+                <MudSimpleTable Dense="true" Elevation="0" Class="settings-table mt-3">
+                    <tbody>
+                        @Fact(L("Teilenummer"), label.PartNumber)
+                        @Fact(L("Hersteller"), label.Manufacturer ?? pending.Mouser?.Manufacturer)
+                        @Fact(L("Mouser-Nr."), label.MouserPartNumber ?? pending.Mouser?.MouserPartNumber)
+                        @Fact(L("DigiKey-Nr."), label.DigiKeyPartNumber)
+                        @Fact(L("LCSC-Nr."), label.LcscPartNumber)
+                        @Fact(L("Menge laut Etikett"), label.Quantity?.ToString("N0"))
+                        @Fact(L("Bestellung"), label.PurchaseOrder)
+                        @Fact(L("Ursprungsland"), label.CountryOfOrigin)
+                    </tbody>
+                </MudSimpleTable>
+
+                <div class="d-flex align-center gap-2 flex-wrap mt-4">
+                    <MudNumericField T="int" @bind-Value="quantity" Label="@L("Menge")" Min="1" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     Style="max-width: 9rem" />
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Bolt" OnClick="StockInAsync"
+                               Disabled="@(!pending.IsKnown && !pending.CanCreate || quantity < 1)">
+                        @(pending.IsKnown ? L("Einlagern") : L("Anlegen & einlagern"))
+                    </MudButton>
+                    <MudButton Variant="Variant.Text" OnClick="Discard">@L("Verwerfen")</MudButton>
+                </div>
+                @if (locationId is null)
+                {
+                    <MudText Typo="Typo.caption" Color="Color.Warning" Class="d-block mt-2">@L("Noch kein Lagerort gewählt – der Bestand landet ohne Lagerort.")</MudText>
+                }
+            </MudPaper>
+        }
+
+        @if (log.Count > 0)
+        {
+            <MudText Typo="Typo.h6" Class="mt-5 mb-2">@L("In dieser Sitzung")</MudText>
+            <MudSimpleTable Dense="true" Hover="true" Outlined="true" Elevation="0">
+                <tbody>
+                    @foreach (var e in log)
+                    {
+                        var entry = e;
+                        <tr>
+                            <td>
+                                @if (entry.Created)
+                                {
+                                    <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined" Class="ma-0 mr-1">@L("neu")</MudChip>
+                                }
+                                <MudLink Href="@($"parts/{entry.PartId}")">@entry.Title</MudLink>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary ml-1" Inline="true">@entry.Package</MudText>
+                            </td>
+                            <td style="text-align: right; white-space: nowrap">+@entry.Quantity</td>
+                            <td><MudText Typo="Typo.caption">@(LocationPath(entry.LocationId) ?? L("ohne Lagerort"))</MudText></td>
+                            <td style="text-align: right">
+                                <MudTooltip Text="@L("Rückgängig")">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Undo" Size="Size.Small" OnClick="() => UndoAsync(entry)" Disabled="entry.Undone" />
+                                </MudTooltip>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </MudSimpleTable>
+        }
+    </MudItem>
+</MudGrid>
+
+@code {
+    private sealed record LogEntry(int PartId, int VariantId, int StockId, string Title, string? Package, int Quantity, int? LocationId, bool Created)
+    {
+        public bool Undone { get; set; }
+    }
+
+    [SupplyParameterFromQuery(Name = "location")] private int? LocationQuery { get; set; }
+
+    private MudTextField<string?> inputField = default!;
+    private DotNetObjectReference<Scan>? self;
+    private List<StorageLocation> nodes = [];
+    private List<TreeEntry<StorageLocation>> locationTree = [];
+    private Dictionary<int, string> locationPaths = [];
+    private Dictionary<int, string> categoryPaths = [];
+    private Dictionary<int, string> packageNames = [];
+    private int? locationId;
+    private string? manual;
+    private bool busy;
+    private string busyText = "";
+    private ScanMatch? pending;
+    private int quantity = 1;
+    private bool autoStock;
+    private bool cameraOn;
+    private string cameraState = "unknown";
+    private string? cameraHint;
+    private readonly List<LogEntry> log = [];
+
+    protected override async Task OnInitializedAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        nodes = await db.StorageLocations.AsNoTracking().ToListAsync();
+        locationTree = Lager.Entries(nodes);
+        locationPaths = locationTree.ToDictionary(e => e.Node.Id, e => e.Path);
+        categoryPaths = Tree.Paths(await db.Categories.AsNoTracking().ToListAsync());
+        packageNames = await db.Packages.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Name);
+        if (LocationQuery is int l && nodes.Any(n => n.Id == l)) locationId = l;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        self = DotNetObjectReference.Create(this);
+        cameraState = await JS.InvokeAsync<string>("pinventory.scanner.check");
+        cameraHint = cameraState switch
+        {
+            "ok" => null,
+            "insecure" => L("Live-Kamera braucht HTTPS (Einstellungen → HTTPS & Zertifikat) – Fotos funktionieren auch so."),
+            "unsupported" => L("Dieser Browser kann Codes nicht live lesen (z.B. iPhone, Firefox) – „Foto aufnehmen“ funktioniert überall."),
+            _ => L("Keine Kamera gefunden – Foto oder Handscanner verwenden."),
+        };
+        StateHasChanged();
+    }
+
+    // ---- Eingang: Kamera, Foto, Scannerfeld ----
+
+    [JSInvokable]
+    public Task OnCodeScanned(string text) => InvokeAsync(() => HandleCodeAsync(text));
+
+    private async Task ToggleCameraAsync()
+    {
+        if (cameraOn)
+        {
+            await JS.InvokeVoidAsync("pinventory.scanner.stop");
+            cameraOn = false;
+            return;
+        }
+        cameraOn = true;
+        StateHasChanged();
+        var result = await JS.InvokeAsync<string>("pinventory.scanner.start", "scan-video", self);
+        if (result != "ok")
+        {
+            cameraOn = false;
+            Snackbar.Add(result == "denied" ? L("Kamerazugriff wurde abgelehnt.") : L("Kamera ließ sich nicht starten."), Severity.Warning);
+        }
+    }
+
+    private async Task TakePhotoAsync() => await JS.InvokeVoidAsync("pinventory.click", "#scan-photo");
+
+    private async Task PhotoAsync(InputFileChangeEventArgs e)
+    {
+        busy = true;
+        busyText = L("Foto wird ausgewertet …");
+        StateHasChanged();
+        List<string> codes;
+        try
+        {
+            await using var stream = e.File.OpenReadStream(maxAllowedSize: 25 * 1024 * 1024);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            buffer.Position = 0;
+            codes = await Task.Run(() => Decoder.Decode(buffer));
+        }
+        finally
+        {
+            busy = false;
+        }
+        if (codes.Count == 0)
+        {
+            Snackbar.Add(L("Kein Code erkannt – näher heran, scharf stellen und für gutes Licht sorgen."), Severity.Warning);
+            return;
+        }
+        // Box-Etikett zuerst (setzt den Lagerort), dann das Bauteil-Etikett.
+        foreach (var code in codes.OrderBy(c => LabelParser.Parse(c).Source == LabelSource.Location ? 0 : 1))
+        {
+            await HandleCodeAsync(code);
+            if (pending is not null) break;
+        }
+    }
+
+    private async Task OnInputKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter") await SubmitManualAsync();
+    }
+
+    private async Task SubmitManualAsync()
+    {
+        var text = manual;
+        manual = null;
+        if (!string.IsNullOrWhiteSpace(text)) await HandleCodeAsync(text);
+        await inputField.FocusAsync();
+    }
+
+    // ---- Verarbeitung ----
+
+    private async Task HandleCodeAsync(string text)
+    {
+        var label = LabelParser.Parse(text);
+        if (label.Source == LabelSource.Unknown) return;
+
+        if (label.Source == LabelSource.Location)
+        {
+            var node = Lager.FindByCode(nodes, label.LocationCode);
+            if (node is null)
+            {
+                Snackbar.Add(L("Lagernummer „{0}“ nicht gefunden.", label.LocationCode ?? ""), Severity.Warning);
+                return;
+            }
+            locationId = node.Id;
+            Snackbar.Add(L("Lagerort: {0}", locationPaths.GetValueOrDefault(node.Id) ?? node.Name), Severity.Info);
+            StateHasChanged();
+            return;
+        }
+
+        busy = true;
+        busyText = Mouser.IsConfigured ? L("Suche im Lager und bei Mouser …") : L("Suche im Lager …");
+        StateHasChanged();
+        try
+        {
+            pending = await Scanner.ResolveAsync(label);
+            quantity = Math.Max(1, label.Quantity ?? 1);
+        }
+        finally
+        {
+            busy = false;
+        }
+        StateHasChanged();
+
+        if (autoStock && pending.IsKnown && label.Quantity is > 0) await StockInAsync();
+    }
+
+    private async Task StockInAsync()
+    {
+        if (pending is null) return;
+        busy = true;
+        busyText = L("Wird eingelagert …");
+        StateHasChanged();
+        try
+        {
+            var result = await Scanner.StockInAsync(pending, quantity, locationId);
+            log.Insert(0, new LogEntry(result.PartId, result.VariantId, result.StockId, result.Title, result.Package, result.Quantity, locationId,
+                result.Created));
+            Snackbar.Add(result.Created
+                    ? L("„{0}“ angelegt und {1} Stück eingelagert.", result.Title, result.Quantity)
+                    : L("{0} Stück „{1}“ eingelagert – Bestand jetzt {2}.", result.Quantity, result.Title, result.Total),
+                Severity.Success);
+            pending = null;
+            if (result.Created)
+            {
+                await using var db = await DbFactory.CreateDbContextAsync();
+                categoryPaths = Tree.Paths(await db.Categories.AsNoTracking().ToListAsync());
+            }
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+
+    private void Discard() => pending = null;
+
+    private async Task UndoAsync(LogEntry entry)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await Inventory.AddStockAsync(db, entry.VariantId, entry.LocationId, -entry.Quantity, MovementType.Korrektur, L("Scan rückgängig"));
+        entry.Undone = true;
+        Snackbar.Add(L("Bestand von \"{0}\" um {1} verringert.", entry.Title, entry.Quantity), Severity.Info);
+    }
+
+    // ---- Anzeige ----
+
+    private static string SourceName(LabelSource source) => source switch
+    {
+        LabelSource.Mouser => "Mouser",
+        LabelSource.DigiKey => "DigiKey",
+        LabelSource.Lcsc => "LCSC",
+        LabelSource.Ecia => L("ECIA-Etikett"),
+        _ => L("Barcode / Text"),
+    };
+
+    private string? CategoryPath(int? id) => id is int i ? categoryPaths.GetValueOrDefault(i) : null;
+    private string? PackageName(int? id) => id is int i ? packageNames.GetValueOrDefault(i) : null;
+    private string? LocationPath(int? id) => id is int i ? locationPaths.GetValueOrDefault(i) : null;
+
+    private static RenderFragment Fact(string label, string? value) => __builder =>
+    {
+        if (string.IsNullOrWhiteSpace(value)) return;
+        <tr><td>@label</td><td>@value</td></tr>
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("pinventory.scanner.stop");
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        self?.Dispose();
+    }
+}

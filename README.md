@@ -35,6 +35,8 @@
 - **Mouser integration** – type a part number, press `F2`: category, value, attributes (e.g. 10 kΩ, 1 %, 0.125 W, thick
   film), package, manufacturer, datasheet, price breaks, stock, lead time, lifecycle and more are filled in.
   **Price history** and a nightly refresh included.
+- **Scan bag labels** – the DataMatrix/QR codes on Mouser, DigiKey and LCSC bags (handheld scanner, phone camera or a
+  photo): the part is recognised or created with Mouser data and stocked with the quantity from the label.
 - **Projects** with a bill of materials, availability check, cost estimate, **picking** into a project location,
   consumption booking and a missing-parts CSV for the Mouser cart.
 - **BOM import** from **KiCad** and **JLCPCB** – columns, values (`4k7` = 4.7 kΩ) and packages (from footprints) are
@@ -182,6 +184,26 @@ directly to the internet.
 *Settings → Data & backup → Download backup* creates a ZIP with the database, datasheets, images, settings and
 certificate. To restore, stop the app, extract the ZIP into the data folder and start it again.
 The LXC/Linux installer also keeps the last 10 database backups in `<data>/backups` (one before every update).
+
+## Scanning bag labels
+
+*Scan labels* (or **Scan here** on a box page) reads the 2D codes that distributors print on their bags:
+
+| Source | Code | Read |
+|---|---|---|
+| Mouser, DigiKey and others | DataMatrix (ECIA / ANSI MH10.8.2) | manufacturer part number, distributor number, quantity, order, country, lot/date code |
+| LCSC | QR code | LCSC number, manufacturer part number, quantity, order |
+| Pinventory | box QR label | selects the location to stock into |
+
+Three ways to scan:
+
+- **Handheld scanner** (USB/Bluetooth, keyboard mode) into the scanner field – also works for plain part numbers.
+- **Live camera** – needs HTTPS and a browser with the BarcodeDetector API (Chrome/Edge on Android).
+- **Take photo** – works in every browser (iPhone, Firefox …); the photo is decoded on the server.
+
+Known parts are matched by Mouser number or part number; unknown ones are looked up at Mouser (category, value,
+package, attributes) and created on confirmation – as a new variant if the part already exists in another package.
+Every scan is booked as a receipt with the order number and can be undone from the session list.
 
 ## BOM import
 

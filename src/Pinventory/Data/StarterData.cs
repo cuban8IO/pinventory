@@ -48,6 +48,24 @@ public static partial class StarterData
         ("Sonstiges", "Miscellaneous"),
     ];
 
+    /// <summary>Gattungsnamen für passive Bauteile (Name bei der Mouser-Übernahme) in beiden Sprachen.</summary>
+    public static readonly (string De, string En)[] GenericNames =
+    [
+        ("Widerstand", "Resistor"), ("Kondensator", "Capacitor"), ("Elko", "Electrolytic capacitor"),
+        ("Spule", "Inductor"), ("Quarz", "Crystal"), ("Potentiometer", "Potentiometer"),
+    ];
+
+    /// <summary>Der Name und – falls es ein Gattungsname ist – sein Gegenstück in der anderen Sprache.</summary>
+    public static IEnumerable<string> NameVariants(string name)
+    {
+        yield return name;
+        foreach (var (de, en) in GenericNames)
+        {
+            if (name.Equals(de, StringComparison.OrdinalIgnoreCase) && de != en) yield return en;
+            if (name.Equals(en, StringComparison.OrdinalIgnoreCase) && de != en) yield return de;
+        }
+    }
+
     /// <summary>Beide Namen einer Startkategorie, z.B. "Widerstände" → ("Widerstände", "Resistors").</summary>
     public static IEnumerable<string> CategoryNames(string german) =>
         Categories.FirstOrDefault(c => c.De == german) is { De: not null } c ? [c.De, c.En] : [german];
