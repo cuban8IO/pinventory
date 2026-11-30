@@ -12,6 +12,10 @@
 # =============================================================================
 set -Eeuo pipefail
 
+# Neutral locale for all tools (avoids "Setting locale failed" when the caller's LANG is not installed).
+export LANG=C.UTF-8 LC_ALL=C.UTF-8 LANGUAGE=
+export DEBIAN_FRONTEND=noninteractive APT_LISTCHANGES_FRONTEND=none NEEDRESTART_MODE=a
+
 REPO="cuban8IO/pinventory"
 RAW="https://raw.githubusercontent.com/${REPO}/main"
 APP_DIR="/opt/pinventory"
@@ -19,22 +23,27 @@ DATA_DIR="/var/lib/pinventory"
 CONF_DIR="/etc/pinventory"
 ENV_FILE="${CONF_DIR}/pinventory.env"
 CHANNEL_FILE="${CONF_DIR}/channel"
+LOG="/var/log/pinventory-install.log"
 SERVICE="pinventory"
 SERVICE_USER="pinventory"
 SELF="/usr/local/bin/pinventory"
 DEFAULT_PORT=5285
 
+# Called from the Proxmox script: print machine-readable progress, the host renders it.
+EMBEDDED=${PINVENTORY_EMBEDDED:-}
+
 # ---- look & feel -------------------------------------------------------------
-if [[ -t 1 ]]; then
-  BL=$'\e[36m'; GN=$'\e[1;92m'; RD=$'\e[01;31m'; YW=$'\e[33m'; DGN=$'\e[32m'; BOLD=$'\e[1m'; CL=$'\e[0m'
+if [[ -t 1 && -z $EMBEDDED ]]; then
+  BL=$'\e[36m'; GN=$'\e[1;92m'; RD=$'\e[01;31m'; YW=$'\e[33m'; DIM=$'\e[2m'; BOLD=$'\e[1m'; CL=$'\e[0m'
 else
-  BL=""; GN=""; RD=""; YW=""; DGN=""; BOLD=""; CL=""
+  BL=""; GN=""; RD=""; YW=""; DIM=""; BOLD=""; CL=""
 fi
 CM="${GN}✔${CL}"; CROSS="${RD}✖${CL}"; INFO="${YW}➜${CL}"
 SPINNER_PID=""
 PKG_DIR=""
 
 header() {
+  [[ -n $EMBEDDED ]] && return
   clear 2>/dev/null || true
   cat <<EOF
 ${BL}
@@ -45,28 +54,48 @@ ${BL}
 /_/   /_/_/ /_/|___/\___/_/ /_/\__/\____/_/   \__, /
                                              /____/
 ${CL}${BOLD}   Inventory management for electronic components${CL}
+
 EOF
-  echo
 }
 
 spinner() {
-  local frames='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏' i=0
-  while true; do printf "\r ${YW}%s${CL} %s" "${frames:i++%${#frames}:1}" "$1"; sleep 0.1; done
-}
-msg_info() {
-  [[ -t 1 ]] || { echo " - $1"; return; }
-  spinner "$1" & SPINNER_PID=$!
-  disown 2>/dev/null || true
+  local frames=(⠋ ⠙ ⠹ ⠸ ⠼ ⠴ ⠦ ⠧ ⠇ ⠏) i=0
+  printf '\e[?25l'
+  while true; do printf "\r ${YW}%s${CL} %s" "${frames[i++ % ${#frames[@]}]}" "$1"; sleep 0.1; done
 }
 stop_spinner() {
-  if [[ -n "$SPINNER_PID" ]]; then kill "$SPINNER_PID" 2>/dev/null || true; SPINNER_PID=""; printf "\r\e[K"; fi
+  if [[ -n $SPINNER_PID ]]; then
+    kill "$SPINNER_PID" 2>/dev/null || true
+    wait "$SPINNER_PID" 2>/dev/null || true
+    SPINNER_PID=""
+    printf '\r\e[K\e[?25h'
+  fi
 }
-msg_ok() { stop_spinner; echo -e " ${CM} ${GN}$1${CL}"; }
-msg_warn() { stop_spinner; echo -e " ${INFO} ${YW}$1${CL}"; }
-msg_error() { stop_spinner; echo -e " ${CROSS} ${RD}$1${CL}"; }
+msg_info() {
+  stop_spinner
+  if [[ -n $EMBEDDED ]]; then echo "@@INFO $1"
+  elif [[ -t 1 ]]; then spinner "$1" & SPINNER_PID=$!
+  else echo " - $1"; fi
+}
+msg_ok() { stop_spinner; if [[ -n $EMBEDDED ]]; then echo "@@OK $1"; else echo -e " ${CM} ${GN}$1${CL}"; fi; }
+msg_warn() { stop_spinner; if [[ -n $EMBEDDED ]]; then echo "@@WARN $1"; else echo -e " ${INFO} ${YW}$1${CL}"; fi; }
+msg_error() { stop_spinner; if [[ -n $EMBEDDED ]]; then echo "@@ERROR $1"; else echo -e " ${CROSS} ${RD}$1${CL}"; fi; }
+msg_log() { if [[ -n $EMBEDDED ]]; then echo "@@LOG $1"; else echo -e "   ${DIM}$1${CL}"; fi; }
 die() { msg_error "$1"; exit 1; }
-trap 'stop_spinner; msg_error "Failed in line $LINENO: $BASH_COMMAND"' ERR
+on_error() {
+  local line=$1 command=$2
+  stop_spinner
+  msg_error "Failed in line ${line}: ${command}"
+  if [[ -s $LOG ]]; then
+    msg_log "Last lines of ${LOG}:"
+    tail -n 12 "$LOG" | while IFS= read -r l; do msg_log "$l"; done
+  fi
+}
+trap 'on_error $LINENO "$BASH_COMMAND"' ERR
 trap stop_spinner EXIT
+
+# Runs a command quietly; its output goes to the install log.
+quiet() { "$@" >>"$LOG" 2>&1; }
 
 # ---- helpers -------------------------------------------------------------------
 need_root() { [[ $EUID -eq 0 ]] || die "Please run as root (e.g. with sudo)."; }
@@ -100,12 +129,12 @@ primary_ip() { hostname -I 2>/dev/null | awk '{print $1}'; }
 
 install_dependencies() {
   msg_info "Installing dependencies"
-  export DEBIAN_FRONTEND=noninteractive
-  apt-get update -qq >/dev/null
+  quiet apt-get update
   # ICU is needed for number and date formats; the package name differs per release (libicu72, libicu74, libicu76 …).
   local icu
   icu=$(apt-cache search --names-only '^libicu[0-9]+$' 2>/dev/null | awk '{print $1}' | sort -V | tail -n1)
-  apt-get install -y -qq curl ca-certificates tar gzip sqlite3 ${icu:+$icu} >/dev/null
+  quiet apt-get install -y -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold \
+    curl ca-certificates tar gzip sqlite3 ${icu:+$icu}
   msg_ok "Installed dependencies${icu:+ ($icu)}"
 }
 
@@ -118,10 +147,20 @@ download_package() {
   curl -fsSL --retry 3 "$(package_url "$channel" "$arch")" -o "${target}/pinventory.tar.gz" \
     || die "Download failed – is there a ${channel} release for linux-${arch} yet?"
   mkdir -p "${target}/app"
-  tar -xzf "${target}/pinventory.tar.gz" -C "${target}/app"
-  [[ -x "${target}/app/Pinventory" ]] || chmod +x "${target}/app/Pinventory"
+  tar -xzf "${target}/pinventory.tar.gz" -C "${target}/app" --no-same-owner
   msg_ok "Downloaded Pinventory $(cat "${target}/app/VERSION" 2>/dev/null || echo "?")"
   PKG_DIR=$target
+}
+
+# Copies the downloaded files to $APP_DIR with permissions the service user can use
+# (packages up to 1.0.0 contain the build folder with mode 0700).
+install_files() {
+  mkdir -p "$APP_DIR"
+  cp -r "${PKG_DIR}/app/." "$APP_DIR/"
+  rm -rf "$PKG_DIR"
+  chown -R root:root "$APP_DIR"
+  chmod -R u=rwX,go=rX "$APP_DIR"
+  chmod 755 "$APP_DIR" "${APP_DIR}/Pinventory"
 }
 
 write_service() {
@@ -138,9 +177,11 @@ DOTNET_CLI_TELEMETRY_OPTOUT=1
 # Mouser__ApiKey=your-key   (or enter it under Settings → Mouser)
 # Pinventory__StarterDataLanguage=de   (German starter data for a new database)
 EOF
-    chmod 640 "$ENV_FILE"
-    chown root:"$SERVICE_USER" "$ENV_FILE"
   fi
+  chmod 755 "$CONF_DIR"
+  chmod 640 "$ENV_FILE"
+  chown root:"$SERVICE_USER" "$ENV_FILE"
+  # No systemd sandboxing (ProtectSystem …): it needs mount namespaces, which unprivileged containers often lack.
   cat >/etc/systemd/system/${SERVICE}.service <<EOF
 [Unit]
 Description=Pinventory – inventory management for electronic components
@@ -157,11 +198,7 @@ EnvironmentFile=${ENV_FILE}
 ExecStart=${APP_DIR}/Pinventory
 Restart=always
 RestartSec=3
-# The app restarts itself after HTTPS changes – systemd starts it again.
-SuccessExitStatus=0 143
 NoNewPrivileges=true
-ProtectSystem=full
-ReadWritePaths=${DATA_DIR}
 
 [Install]
 WantedBy=multi-user.target
@@ -170,15 +207,21 @@ EOF
 }
 
 install_self() {
-  # Keep this script as "pinventory" and offer the usual "update" command.
+  # Keep this script as "pinventory" …
   if [[ -f "${BASH_SOURCE[0]:-}" && "${BASH_SOURCE[0]}" != "$SELF" ]]; then
     install -m 755 "${BASH_SOURCE[0]}" "$SELF"
   else
-    curl -fsSL "${RAW}/deploy/install.sh" -o "${SELF}.new" && install -m 755 "${SELF}.new" "$SELF" && rm -f "${SELF}.new"
+    { curl -fsSL "${RAW}/deploy/install.sh" -o "${SELF}.new" && install -m 755 "${SELF}.new" "$SELF"; } >>"$LOG" 2>&1 || true
+    rm -f "${SELF}.new"
   fi
+  # … and offer the usual "update" command. It always runs the newest installer from GitHub,
+  # so fixes in the installer reach existing installations (local copy as fallback when offline).
   cat >/usr/bin/update <<EOF
 #!/usr/bin/env bash
 # Updates Pinventory – "update --dev" switches to the development build, "update --stable" back.
+if script=\$(curl -fsSL --max-time 20 ${RAW}/deploy/install.sh 2>/dev/null) && [[ -n \$script ]]; then
+  exec bash -c "\$script" pinventory update "\$@"
+fi
 exec ${SELF} update "\$@"
 EOF
   chmod 755 /usr/bin/update
@@ -191,6 +234,11 @@ wait_until_up() {
     sleep 1
   done
   return 1
+}
+
+show_service_log() {
+  msg_log "Last lines of the service log (journalctl -u ${SERVICE}):"
+  journalctl -u "$SERVICE" -n 15 --no-pager -o cat 2>/dev/null | while IFS= read -r l; do msg_log "$l"; done
 }
 
 backup_data() {
@@ -206,107 +254,116 @@ backup_data() {
   chown -R "$SERVICE_USER":"$SERVICE_USER" "$dir"
   # keep the last 10 backups
   ls -1t "${dir}"/pinventory-*.db 2>/dev/null | tail -n +11 | xargs -r rm -f
-  msg_ok "Backed up the database to ${dir}/pinventory-${stamp}.db"
+  msg_ok "Backed up the database (${dir}/pinventory-${stamp}.db)"
 }
 
 summary() {
+  [[ -n $EMBEDDED ]] && return
   local port ip
   port=$(current_port)
   ip=$(primary_ip)
   echo
-  echo -e "${GN}  Pinventory $(installed_version) is running.${CL}"
-  echo -e "  ${BOLD}Open:${CL}     ${BL}http://${ip:-<ip>}:${port}${CL}"
-  echo -e "  ${BOLD}Update:${CL}   ${BL}update${CL}  (development build: ${BL}update --dev${CL})"
-  echo -e "  ${BOLD}Data:${CL}     ${DATA_DIR}"
-  echo -e "  ${BOLD}Config:${CL}   ${ENV_FILE}"
-  echo -e "  ${BOLD}Logs:${CL}     ${BL}pinventory logs${CL}"
+  echo -e "  ${GN}Pinventory $(installed_version) is running.${CL}"
+  echo
+  echo -e "  ${BOLD}Open${CL}      ${BL}http://${ip:-<ip>}:${port}${CL}"
+  echo -e "  ${BOLD}Update${CL}    ${BL}update${CL}   ${DIM}(development build: update --dev)${CL}"
+  echo -e "  ${BOLD}Data${CL}      ${DATA_DIR}"
+  echo -e "  ${BOLD}Config${CL}    ${ENV_FILE}"
+  echo -e "  ${BOLD}Logs${CL}      ${BL}pinventory logs${CL}"
   echo
 }
 
 # ---- commands ------------------------------------------------------------------
 cmd_install() {
-  local channel=$1 port=$2 pkg
+  local channel=$1 port=$2
   need_root
   header
-  [[ -d $APP_DIR ]] && { msg_warn "Pinventory is already installed – running an update instead."; cmd_update "$channel" "" ; return; }
+  if [[ -x "${APP_DIR}/Pinventory" ]]; then
+    msg_warn "Pinventory is already installed – running an update instead."
+    cmd_update "$channel" ""
+    return
+  fi
   command -v apt-get >/dev/null || die "This installer supports Debian and Ubuntu (apt)."
   command -v systemctl >/dev/null || die "systemd is required."
+  : >"$LOG"
   install_dependencies
 
   msg_info "Creating user and folders"
   id -u "$SERVICE_USER" >/dev/null 2>&1 || useradd --system --home-dir "$DATA_DIR" --shell /usr/sbin/nologin "$SERVICE_USER"
   mkdir -p "$DATA_DIR" "$CONF_DIR"
   chown -R "$SERVICE_USER":"$SERVICE_USER" "$DATA_DIR"
+  chmod 750 "$DATA_DIR"
   echo "$channel" >"$CHANNEL_FILE"
   msg_ok "Created user '${SERVICE_USER}' and ${DATA_DIR}"
 
   download_package "$channel"
-  pkg=$PKG_DIR
   msg_info "Installing to ${APP_DIR}"
-  mkdir -p "$APP_DIR"
-  cp -a "${pkg}/app/." "$APP_DIR/"
-  rm -rf "$pkg"
+  install_files
   msg_ok "Installed to ${APP_DIR}"
 
   msg_info "Setting up the service"
   write_service "$port"
   install_self
   systemctl enable -q --now "$SERVICE"
-  msg_ok "Started service '${SERVICE}'"
+  msg_ok "Set up and started the service '${SERVICE}'"
 
   msg_info "Waiting for Pinventory to start"
-  wait_until_up "$port" || die "Pinventory did not start – see: journalctl -u ${SERVICE} -n 50"
-  msg_ok "Pinventory is up"
+  if ! wait_until_up "$port"; then
+    msg_error "Pinventory did not start"
+    show_service_log
+    exit 1
+  fi
+  msg_ok "Pinventory $(installed_version) is up on port ${port}"
   summary
 }
 
 cmd_update() {
-  local channel=$1 force=$2 pkg old new port
+  local channel=$1 force=$2 old new port
   need_root
   [[ -d $APP_DIR ]] || die "Pinventory is not installed yet – run the installer first."
   header
-  if [[ -z $channel ]]; then channel=$(cat "$CHANNEL_FILE" 2>/dev/null || echo stable); fi
+  [[ -n $channel ]] || channel=$(cat "$CHANNEL_FILE" 2>/dev/null || echo stable)
+  mkdir -p "$CONF_DIR"
   echo "$channel" >"$CHANNEL_FILE"
+  touch "$LOG"
   old=$(installed_version)
   port=$(current_port)
-  echo -e " ${INFO} Installed: ${BOLD}${old}${CL} · channel: ${BOLD}${channel}${CL}"
+  msg_log "Installed: ${old} · channel: ${channel}"
 
   download_package "$channel"
-  pkg=$PKG_DIR
-  new=$(cat "${pkg}/app/VERSION" 2>/dev/null || echo "?")
-  if [[ $new == "$old" && $force != force ]]; then
-    rm -rf "$pkg"
-    msg_ok "Already up to date (${old})"
+  new=$(cat "${PKG_DIR}/app/VERSION" 2>/dev/null || echo "?")
+  if [[ $new == "$old" && $force != force ]] && systemctl is-active -q "$SERVICE" && wait_until_up "$port"; then
+    rm -rf "$PKG_DIR"
     install_self
+    msg_ok "Already up to date (${old})"
     return 0
   fi
 
   msg_info "Stopping Pinventory"
-  systemctl stop "$SERVICE"
+  systemctl stop "$SERVICE" || true
   msg_ok "Stopped Pinventory"
   backup_data
 
-  msg_info "Updating ${old} → ${new}"
+  msg_info "Installing ${new}"
   rm -rf "${APP_DIR}.old"
   mv "$APP_DIR" "${APP_DIR}.old"
-  mkdir -p "$APP_DIR"
-  cp -a "${pkg}/app/." "$APP_DIR/"
-  rm -rf "$pkg"
+  install_files
   write_service "$port"
-  msg_ok "Updated files"
+  msg_ok "Installed ${new} (was ${old})"
 
   msg_info "Starting Pinventory"
   systemctl start "$SERVICE"
   if wait_until_up "$port"; then
     rm -rf "${APP_DIR}.old"
-    msg_ok "Pinventory ${new} is up"
+    msg_ok "Pinventory ${new} is up on port ${port}"
   else
     msg_error "The new version did not start – rolling back to ${old}"
+    show_service_log
     systemctl stop "$SERVICE" || true
     rm -rf "$APP_DIR"
     mv "${APP_DIR}.old" "$APP_DIR"
-    systemctl start "$SERVICE"
-    die "Rolled back. Database backups are in ${DATA_DIR}/backups. Logs: journalctl -u ${SERVICE} -n 50"
+    systemctl start "$SERVICE" || true
+    die "Rolled back. Database backups are in ${DATA_DIR}/backups."
   fi
   install_self
   summary
@@ -323,7 +380,7 @@ cmd_uninstall() {
   rm -rf "$APP_DIR" "${APP_DIR}.old"
   msg_ok "Removed the app and the service"
   if [[ $purge == purge ]]; then
-    rm -rf "$DATA_DIR" "$CONF_DIR"
+    rm -rf "$DATA_DIR" "$CONF_DIR" "$LOG"
     userdel "$SERVICE_USER" 2>/dev/null || true
     msg_ok "Removed data, configuration and user"
   else
