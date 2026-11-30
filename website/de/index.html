@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pinventory – Lagerverwaltung für Elektronik-Bauteile, selbst gehostet</title>
+  <meta name="description" content="Pinventory ist eine kostenlose, selbst gehostete Lagerverwaltung für Elektronik-Bauteile: Regale und Boxen mit QR-Etiketten, Mouser-Abfrage mit Preisen, Projekte und BOM-Import aus KiCad und JLCPCB. Läuft als Proxmox-LXC, mit Docker oder unter Linux.">
+  <link rel="canonical" href="https://pinventory.cuban8io.net/de/">
+  <link rel="alternate" hreflang="en" href="https://pinventory.cuban8io.net/">
+  <link rel="alternate" hreflang="de" href="https://pinventory.cuban8io.net/de/">
+  <link rel="alternate" hreflang="x-default" href="https://pinventory.cuban8io.net/">
+  <meta name="robots" content="index, follow">
+  <meta name="theme-color" content="#4F46E5">
+  <link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="../assets/logo-180.png">
+
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Pinventory">
+  <meta property="og:locale" content="de_DE">
+  <meta property="og:locale:alternate" content="en_US">
+  <meta property="og:title" content="Pinventory – Lagerverwaltung für Elektronik-Bauteile">
+  <meta property="og:description" content="Regale, Boxen und QR-Etiketten, Mouser-Abfrage mit Preisen, Projekte und BOM-Import aus KiCad und JLCPCB. Kostenlos und Open Source.">
+  <meta property="og:url" content="https://pinventory.cuban8io.net/de/">
+  <meta property="og:image" content="https://pinventory.cuban8io.net/screenshots/de/dashboard.png">
+  <meta property="og:image:width" content="1440">
+  <meta property="og:image:height" content="900">
+  <meta property="og:image:alt" content="Pinventory-Übersicht">
+  <meta name="twitter:card" content="summary_large_image">
+
+  <link rel="stylesheet" href="../assets/site.css">
+
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "Pinventory",
+    "description": "Selbst gehostete Lagerverwaltung für Elektronik-Bauteile mit QR-Etiketten, Mouser-Abfrage, Projekten und BOM-Import aus KiCad und JLCPCB.",
+    "url": "https://pinventory.cuban8io.net/de/",
+    "downloadUrl": "https://github.com/cuban8IO/pinventory/releases/latest",
+    "softwareHelp": "https://github.com/cuban8IO/pinventory/blob/main/README.de.md",
+    "applicationCategory": "BusinessApplication",
+    "applicationSubCategory": "Lagerverwaltung",
+    "operatingSystem": "Linux, Docker, Proxmox VE, Windows, macOS",
+    "license": "https://opensource.org/licenses/MIT",
+    "isAccessibleForFree": true,
+    "inLanguage": "de",
+    "image": "https://pinventory.cuban8io.net/screenshots/de/dashboard.png",
+    "screenshot": [
+      "https://pinventory.cuban8io.net/screenshots/de/dashboard.png",
+      "https://pinventory.cuban8io.net/screenshots/de/part.png",
+      "https://pinventory.cuban8io.net/screenshots/de/shelf.png",
+      "https://pinventory.cuban8io.net/screenshots/de/project.png"
+    ],
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "EUR" },
+    "author": { "@type": "Person", "name": "Niklas Fischbach", "url": "https://github.com/cuban8IO" }
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "inLanguage": "de",
+    "mainEntity": [
+      { "@type": "Question", "name": "Ist Pinventory kostenlos?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Ja. Pinventory ist Open Source unter der MIT-Lizenz und läuft auf deiner eigenen Hardware – ohne Konto, ohne Cloud, ohne Abo." } },
+      { "@type": "Question", "name": "Brauche ich ein Mouser-Konto?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Nur für die Mouser-Abfrage. Ein kostenloser Schlüssel für die Search API aus dem Mouser API Hub genügt. Alles andere funktioniert ohne." } },
+      { "@type": "Question", "name": "Wie aktualisiere ich Pinventory?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Im LXC-Container oder unter Linux 'update' ausführen (oder 'update --dev' für den Entwicklungsstand). Mit Docker: 'docker compose pull && docker compose up -d'." } },
+      { "@type": "Question", "name": "Welche BOM-Formate werden unterstützt?",
+        "acceptedAnswer": { "@type": "Answer", "text": "CSV-Exporte aus KiCad (Symbolfelder-Tabelle oder BOM-Export) und JLCPCB sowie allgemeine CSV-Dateien mit Komma, Semikolon oder Tabulator." } },
+      { "@type": "Question", "name": "Gibt es Pinventory auf Deutsch?",
+        "acceptedAnswer": { "@type": "Answer", "text": "Ja. Die Oberfläche gibt es auf Deutsch und Englisch, umschaltbar jederzeit – auch die mitgelieferten Kategorien und Bauformen lassen sich übersetzen." } }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#main">Zum Inhalt springen</a>
+
+  <header class="topbar">
+    <div class="wrap topbar-inner">
+      <a class="brand" href="#top" aria-label="Pinventory Startseite">
+        <img src="../assets/logo.svg" width="32" height="32" alt="">
+        <span>Pinventory</span>
+      </a>
+      <nav aria-label="Hauptmenü">
+        <a href="#features">Funktionen</a>
+        <a href="#screenshots">Screenshots</a>
+        <a href="#install">Installation</a>
+        <a href="#faq">FAQ</a>
+        <a class="nav-lang" href="../" hreflang="en" lang="en" title="English version">EN</a>
+        <a class="nav-gh" href="https://github.com/cuban8IO/pinventory" rel="noopener">
+          <svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+          GitHub
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- Hero -->
+    <section class="hero" id="top">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow"><span class="dot"></span> <span id="version-badge">Kostenlos &amp; Open Source · MIT</span></p>
+          <h1>Wissen, was in jeder Box deiner Werkstatt&nbsp;liegt.</h1>
+          <p class="lead">
+            Pinventory ist eine selbst gehostete Lagerverwaltung für Elektronik-Bauteile – Regale, Boxen und
+            QR-Etiketten, Mouser-Daten mit Preisen, Projekte und BOM-Import aus KiCad und JLCPCB. Auf Deutsch und Englisch.
+          </p>
+          <div class="cta">
+            <a class="btn btn-primary" href="#install">In einer Minute installiert</a>
+            <a class="btn btn-ghost" href="https://github.com/cuban8IO/pinventory" rel="noopener">Auf GitHub ansehen</a>
+          </div>
+          <ul class="hero-facts">
+            <li>Proxmox-LXC</li><li>Docker</li><li>Linux</li><li>amd64 &amp; arm64</li>
+          </ul>
+        </div>
+        <figure class="hero-shot">
+          <button class="shot-button" data-full="../screenshots/de/dashboard.png" data-caption="Übersicht – Kennzahlen, Kategorien, Nachbestell-Liste und letzte Änderungen">
+            <img src="../screenshots/de/dashboard.png" width="1440" height="900" alt="Pinventory-Übersicht mit Kategorien, Nachbestell-Liste und zuletzt geänderten Bauteilen" fetchpriority="high">
+          </button>
+          <figure class="phone">
+            <button class="shot-button" data-full="../screenshots/de/box-mobile.png" data-caption="Box-Seite auf dem Handy – geöffnet durch Scannen des QR-Etiketts">
+              <img src="../screenshots/de/box-mobile.png" width="390" height="844" alt="Box-Seite von Pinventory auf dem Handy" loading="lazy">
+            </button>
+          </figure>
+        </figure>
+      </div>
+    </section>
+
+    <!-- Funktionen -->
+    <section class="section" id="features" aria-labelledby="features-title">
+      <div class="wrap">
+        <h2 id="features-title">Alles, was die Bauteile-Schublade braucht</h2>
+        <p class="section-lead">Vom einzelnen Widerstandsgurt bis zur kompletten Stückliste – für Bastler und kleine Labore, die Ordnung ohne Tabellenkalkulation wollen.</p>
+        <div class="features">
+          <article class="feature">
+            <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM15 15h2v2h-2zM13 13h2v2h-2zM17 17h3v3h-3zM18 13h2v2h-2z"/></svg></div>
+            <h3>Regale, Boxen &amp; QR-Etiketten</h3>
+            <p>Ein Regal mit allen Ebenen und Boxen in einem Schritt anlegen. Jede Box bekommt eine Lagernummer wie <code>1-02-03</code> und ein druckbares QR-Etikett, das die Box-Seite auf dem Handy öffnet.</p>
+          </article>
+          <article class="feature">
+            <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M10 2a8 8 0 016.32 12.9l5.39 5.4-1.41 1.4-5.4-5.39A8 8 0 1110 2zm0 2a6 6 0 100 12 6 6 0 000-12z"/></svg></div>
+            <h3>Mouser-Abfrage</h3>
+            <p>Teilenummer tippen, <kbd>F2</kbd>: Kategorie, Wert, Eigenschaften, Bauform, Datenblatt, Preisstaffeln, Lagerbestand und Lebenszyklus werden übernommen – mit Preisverlauf und nächtlicher Aktualisierung.</p>
+          </article>
+          <article class="feature">
+            <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5h18v2H3zm0 6h12v2H3zm0 6h18v2H3zm15-6l4 3-4 3z"/></svg></div>
+            <h3>BOM-Import</h3>
+            <p>CSV aus KiCad oder JLCPCB laden. Werte wie <code>4k7</code> und Footprints wie <code>R_0805</code> werden verstanden, mit dem Lager abgeglichen, und für Fehlteile gibt es bewertete Mouser-Vorschläge.</p>
+          </article>
+          <article class="feature">
+            <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 3h10l6 6v12H4zm9 1.5V10h5.5zM7 13h10v2H7zm0 4h7v2H7z"/></svg></div>
+            <h3>Projekte</h3>
+            <p>Stückliste je Platine, Verfügbarkeit und Kostenschätzung, Kommissionieren ins Projektlager, Verbrauch buchen und eine Fehlteilliste als CSV für den Mouser-Warenkorb.</p>
+          </article>
+          <article class="feature">
+            <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M13 2L3 14h7l-1 8 10-12h-7z"/></svg></div>
+            <h3>Schnellerfassung per Tastatur</h3>
+            <p>Ganze Sortimente einlagern, ohne die Maus anzufassen. Felder anpinnen, <code>10k</code> <kbd>Enter</kbd>, <code>4k7</code> <kbd>Enter</kbd> – Dubletten fallen schon beim Tippen auf.</p>
+          </article>
+          <article class="feature">
+            <div class="icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2l8 4v6c0 5-3.4 9.3-8 10-4.6-.7-8-5-8-10V6zm-1 13l6-6-1.4-1.4L11 12.2 8.4 9.6 7 11z"/></svg></div>
+            <h3>Deine Daten, deine Hardware</h3>
+            <p>Ein Container, eine SQLite-Datei. HTTPS mit eigenem oder selbst signiertem Zertifikat, Sicherung als ZIP, kein Konto, keine Cloud. MIT-Lizenz.</p>
+          </article>
+        </div>
+
+        <ul class="minor-features">
+          <li>Ausführungen je Bauform (DIP-16, SOIC-16 …)</li>
+          <li>Bestand je Lagerort &amp; Mindestbestand</li>
+          <li>Buchungsprotokoll für jede Änderung</li>
+          <li>Kategorien mit Eigenschaften</li>
+          <li>Rund 125 Standard-Bauformen</li>
+          <li>Deutsch &amp; Englisch</li>
+          <li>Helles &amp; dunkles Design</li>
+          <li>Funktioniert auf dem Handy</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- Screenshots -->
+    <section class="section section-alt" id="screenshots" aria-labelledby="screens-title">
+      <div class="wrap">
+        <h2 id="screens-title">Ein Blick hinein</h2>
+        <p class="section-lead">Ein Klick auf einen Screenshot vergrößert ihn.</p>
+        <div class="gallery">
+          <figure>
+            <button class="shot-button" data-full="../screenshots/de/parts.png" data-caption="Bauteile – Suche über alle Felder, Eigenschaften als Spalten">
+              <img src="../screenshots/de/parts.png" width="1440" height="900" alt="Bauteilliste mit Suche, Filtern und Eigenschaften" loading="lazy">
+            </button>
+            <figcaption><b>Bauteile</b> – alles durchsuchen, nach Kategorie und Lagerort filtern</figcaption>
+          </figure>
+          <figure>
+            <button class="shot-button" data-full="../screenshots/de/part.png" data-caption="Bauteil – Bestand je Lagerort, Mouser-Angaben, Preisstaffel und Preisverlauf">
+              <img src="../screenshots/de/part.png" width="1440" height="1000" alt="Bauteilseite mit Bestandstabelle, Mouser-Angaben und Preisstaffel" loading="lazy">
+            </button>
+            <figcaption><b>Bauteil</b> – Bestand je Lagerort, Mouser-Angaben und Preise</figcaption>
+          </figure>
+          <figure>
+            <button class="shot-button" data-full="../screenshots/de/shelf.png" data-caption="Regalansicht – Boxen farbig nach belegt, nachbestellen und leer">
+              <img src="../screenshots/de/shelf.png" width="1440" height="900" alt="Regalansicht mit Ebenen und Boxen" loading="lazy">
+            </button>
+            <figcaption><b>Regalansicht</b> – jede Box auf einen Blick</figcaption>
+          </figure>
+          <figure>
+            <button class="shot-button" data-full="../screenshots/de/project.png" data-caption="Projekt – Stückliste mit Verfügbarkeit, Kosten und Kommissionierung">
+              <img src="../screenshots/de/project.png" width="1440" height="1000" alt="Projekt mit Stückliste und Verfügbarkeit" loading="lazy">
+            </button>
+            <figcaption><b>Projekte</b> – Stückliste, Verfügbarkeit, Kosten und Kommissionierung</figcaption>
+          </figure>
+          <figure>
+            <button class="shot-button" data-full="../screenshots/de/quick-add.png" data-caption="Schnellerfassung – Einlagern per Tastatur mit Mouser-Abfrage">
+              <img src="../screenshots/de/quick-add.png" width="1440" height="900" alt="Formular der Schnellerfassung" loading="lazy">
+            </button>
+            <figcaption><b>Schnellerfassung</b> – Einlagern nur mit der Tastatur</figcaption>
+          </figure>
+          <figure>
+            <button class="shot-button" data-full="../screenshots/de/movements.png" data-caption="Buchungen – jeder Zugang, jede Entnahme und Umbuchung">
+              <img src="../screenshots/de/movements.png" width="1440" height="900" alt="Buchungsprotokoll mit Zugängen und Umbuchungen" loading="lazy">
+            </button>
+            <figcaption><b>Buchungen</b> – lückenloses Bestandsprotokoll</figcaption>
+          </figure>
+          <figure class="wide">
+            <button class="shot-button" data-full="../screenshots/de/labels.png" data-caption="QR-Etiketten – Lagernummer, Lage und Inhalt">
+              <img src="../screenshots/de/labels.png" width="1140" height="265" alt="Druckbare QR-Etiketten mit Lagernummern" loading="lazy">
+            </button>
+            <figcaption><b>QR-Etiketten</b> – drucken, aufkleben, scannen</figcaption>
+          </figure>
+          <figure>
+            <button class="shot-button" data-full="../screenshots/de/settings.png" data-caption="Einstellungen – Version, Update-Prüfung und Changelog">
+              <img src="../screenshots/de/settings.png" width="1440" height="1000" alt="Einstellungsseite mit Version und Changelog" loading="lazy">
+            </button>
+            <figcaption><b>Einstellungen</b> – Mouser, HTTPS, Sicherung, Updates</figcaption>
+          </figure>
+        </div>
+      </div>
+    </section>
+
+    <!-- Installation -->
+    <section class="section" id="install" aria-labelledby="install-title">
+      <div class="wrap">
+        <h2 id="install-title">Installation</h2>
+        <p class="section-lead">
+          Aktuelle Version: <a id="release-link" href="https://github.com/cuban8IO/pinventory/releases/latest" rel="noopener"><b id="release-version">siehe Releases</b></a><span id="release-date"></span>
+          · <a href="https://github.com/cuban8IO/pinventory/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
+        </p>
+
+        <div class="tabs" role="tablist" aria-label="Installationsart">
+          <button role="tab" id="tab-lxc" aria-controls="panel-lxc" aria-selected="true">Proxmox-LXC</button>
+          <button role="tab" id="tab-docker" aria-controls="panel-docker" aria-selected="false" tabindex="-1">Docker</button>
+          <button role="tab" id="tab-linux" aria-controls="panel-linux" aria-selected="false" tabindex="-1">Debian / Ubuntu</button>
+          <button role="tab" id="tab-source" aria-controls="panel-source" aria-selected="false" tabindex="-1">Aus dem Quellcode</button>
+        </div>
+
+        <div class="panel" role="tabpanel" id="panel-lxc" aria-labelledby="tab-lxc">
+          <p>In der <b>Shell des Proxmox-VE-Hosts</b> ausführen. Standard- oder erweiterte Einstellungen wählen – das Skript legt einen Debian-12-Container an, installiert Pinventory als Dienst und zeigt die Adresse an.</p>
+          <div class="code"><pre><code>bash -c "$(curl -fsSL https://raw.githubusercontent.com/cuban8IO/pinventory/main/deploy/proxmox/pinventory.sh)"</code></pre><button class="copy" type="button">Kopieren</button></div>
+          <p class="muted">Standard: 1 Kern · 1 GB RAM · 4 GB Disk · DHCP · Port 5285</p>
+          <h3>Aktualisieren</h3>
+          <p>Konsole des Containers öffnen (<code>pct enter &lt;id&gt;</code>) und:</p>
+          <div class="code"><pre><code>update          # neueste Version
+update --dev    # aktueller Entwicklungsstand</code></pre><button class="copy" type="button">Kopieren</button></div>
+          <p class="muted">Vor jedem Update wird die Datenbank gesichert; startet die neue Version nicht, wird automatisch die alte wiederhergestellt.</p>
+        </div>
+
+        <div class="panel" role="tabpanel" id="panel-docker" aria-labelledby="tab-docker" hidden>
+          <p>Images für <code>amd64</code> und <code>arm64</code> in der GitHub Container Registry. Die Daten liegen im Volume <code>/data</code>.</p>
+          <div class="code"><pre><code>docker run -d --name pinventory -p 5285:5285 -v pinventory-data:/data \
+  --restart unless-stopped ghcr.io/cuban8io/pinventory:latest</code></pre><button class="copy" type="button">Kopieren</button></div>
+          <h3>Docker Compose</h3>
+          <div class="code"><pre><code>curl -fsSLO https://raw.githubusercontent.com/cuban8IO/pinventory/main/docker-compose.yml
+docker compose up -d</code></pre><button class="copy" type="button">Kopieren</button></div>
+          <h3>Aktualisieren</h3>
+          <div class="code"><pre><code>docker compose pull &amp;&amp; docker compose up -d</code></pre><button class="copy" type="button">Kopieren</button></div>
+          <p class="muted">Tags: <code>latest</code> (Version) · <code>1.0.0</code> (feste Version) · <code>dev</code> (Entwicklungsstand). Deutsche Startdaten für eine neue Datenbank: <code>Pinventory__StarterDataLanguage=de</code></p>
+        </div>
+
+        <div class="panel" role="tabpanel" id="panel-linux" aria-labelledby="tab-linux" hidden>
+          <p>Für eine VM oder einen Rechner mit Debian oder Ubuntu (amd64 oder arm64). Richtet einen systemd-Dienst ein – .NET muss nicht installiert sein.</p>
+          <div class="code"><pre><code>curl -fsSL https://raw.githubusercontent.com/cuban8IO/pinventory/main/deploy/install.sh -o install.sh
+sudo bash install.sh install        # Optionen: --dev  --port 8080</code></pre><button class="copy" type="button">Kopieren</button></div>
+          <h3>Aktualisieren &amp; verwalten</h3>
+          <div class="code"><pre><code>update                  # neueste Version
+update --dev            # Entwicklungsstand
+pinventory status       # Status des Dienstes
+pinventory logs         # Log verfolgen
+pinventory uninstall    # entfernen (Daten bleiben, außer mit --purge)</code></pre><button class="copy" type="button">Kopieren</button></div>
+          <p class="muted">Programm in <code>/opt/pinventory</code> · Daten in <code>/var/lib/pinventory</code> · Konfiguration in <code>/etc/pinventory/pinventory.env</code></p>
+        </div>
+
+        <div class="panel" role="tabpanel" id="panel-source" aria-labelledby="tab-source" hidden>
+          <p>Für Entwicklung oder Windows/macOS. Benötigt das <a href="https://dotnet.microsoft.com/download" rel="noopener">.NET 10 SDK</a>.</p>
+          <div class="code"><pre><code>git clone https://github.com/cuban8IO/pinventory.git
+cd pinventory
+dotnet run --project src/Pinventory --launch-profile http</code></pre><button class="copy" type="button">Kopieren</button></div>
+          <p class="muted">Dann <code>http://localhost:5285</code> öffnen. Mit <code>--launch-profile lan</code> ist die App auch vom Handy erreichbar.</p>
+        </div>
+
+        <ol class="steps">
+          <li><b>Öffnen:</b> <code>http://&lt;host&gt;:5285</code> – über das Sprach-Symbol oben rechts auf Deutsch umschalten.</li>
+          <li><b>Regal anlegen</b> unter Lagerorte – Ebenen und Boxen werden durchnummeriert.</li>
+          <li><b>Mouser-Schlüssel eintragen</b> unter Einstellungen – kostenlos im Mouser API Hub.</li>
+          <li><b>Einlagern</b> mit der Schnellerfassung, dann QR-Etiketten für die Boxen drucken.</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section section-alt" id="faq" aria-labelledby="faq-title">
+      <div class="wrap narrow">
+        <h2 id="faq-title">Häufige Fragen</h2>
+        <details>
+          <summary>Ist Pinventory kostenlos?</summary>
+          <p>Ja. Pinventory ist Open Source unter der MIT-Lizenz und läuft auf deiner eigenen Hardware – ohne Konto, ohne Cloud, ohne Abo.</p>
+        </details>
+        <details>
+          <summary>Brauche ich ein Mouser-Konto?</summary>
+          <p>Nur für die Mouser-Abfrage. Ein kostenloser Schlüssel für die Search API aus dem <a href="https://www.mouser.com/api-hub/" rel="noopener">Mouser API Hub</a> genügt. Alles andere funktioniert ohne. Pinventory hat keine Verbindung zu Mouser Electronics.</p>
+        </details>
+        <details>
+          <summary>Wie aktualisiere ich Pinventory?</summary>
+          <p>Im LXC-Container oder unter Linux <code>update</code> ausführen – oder <code>update --dev</code> für den Entwicklungsstand. Mit Docker: <code>docker compose pull &amp;&amp; docker compose up -d</code>. Verfügbare Updates zeigt die App unter Einstellungen → Über Pinventory.</p>
+        </details>
+        <details>
+          <summary>Welche BOM-Formate werden unterstützt?</summary>
+          <p>CSV-Exporte aus KiCad (Symbolfelder-Tabelle oder BOM-Export) und JLCPCB sowie allgemeine CSV-Dateien mit Komma, Semikolon oder Tabulator. Die Spalten werden erkannt und lassen sich umstellen.</p>
+        </details>
+        <details>
+          <summary>Kann ich es vom Handy aus nutzen?</summary>
+          <p>Ja. Das QR-Etikett einer Box scannen, und die Box-Seite mit Inhalt, Mengen und Umbuchen öffnet sich. HTTPS lässt sich in den Einstellungen einschalten.</p>
+        </details>
+        <details>
+          <summary>Sollte ich es im Internet freigeben?</summary>
+          <p>Nein – Pinventory hat keine Benutzerkonten. Im Heimnetz betreiben oder hinter einem Reverse-Proxy bzw. VPN mit Anmeldung.</p>
+        </details>
+        <details>
+          <summary>Gibt es Pinventory auf Deutsch?</summary>
+          <p>Ja. Die Oberfläche gibt es auf Deutsch und Englisch, jederzeit umschaltbar; auch die mitgelieferten Kategorien und Bauformen lassen sich übersetzen.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer-inner">
+      <div class="brand small"><img src="../assets/logo.svg" width="24" height="24" alt=""><span>Pinventory</span></div>
+      <nav aria-label="Fußzeile">
+        <a href="https://github.com/cuban8IO/pinventory" rel="noopener">GitHub</a>
+        <a href="https://github.com/cuban8IO/pinventory/releases" rel="noopener">Releases</a>
+        <a href="https://github.com/cuban8IO/pinventory/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
+        <a href="https://github.com/cuban8IO/pinventory/issues" rel="noopener">Fehler melden</a>
+        <a href="../" hreflang="en" lang="en">English</a>
+      </nav>
+      <p class="muted">MIT-Lizenz © Niklas Fischbach · Keine Verbindung zu Mouser Electronics, KiCad oder JLCPCB.</p>
+    </div>
+  </footer>
+
+  <dialog class="lightbox" id="lightbox" aria-label="Screenshot">
+    <button class="lb-close" type="button" aria-label="Schließen">×</button>
+    <button class="lb-prev" type="button" aria-label="Vorheriger Screenshot">‹</button>
+    <figure>
+      <img id="lb-img" src="" alt="">
+      <figcaption id="lb-caption"></figcaption>
+    </figure>
+    <button class="lb-next" type="button" aria-label="Nächster Screenshot">›</button>
+  </dialog>
+
+  <script src="../assets/site.js" defer></script>
+</body>
+</html>
