@@ -1,0 +1,71 @@
+@page "/account/login-recovery"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout AccountLayout
+@using Microsoft.AspNetCore.Identity
+@inject SignInManager<AppUser> SignIn
+@inject UserManager<AppUser> Users
+@inject NavigationManager Nav
+
+<PageTitle>@L("Wiederherstellungscode") · Pinventory</PageTitle>
+
+<h1>@L("Wiederherstellungscode")</h1>
+<p class="account-lead">@L("Gib einen deiner Wiederherstellungscodes ein. Jeder Code funktioniert nur einmal.")</p>
+
+@if (error is not null)
+{
+    <div class="account-alert" role="alert">@error</div>
+}
+
+<EditForm Model="Input" method="post" OnSubmit="VerifyAsync" FormName="login-recovery" class="account-form">
+    <label>
+        <span>@L("Wiederherstellungscode")</span>
+        <InputText @bind-Value="Input.Code" autocomplete="off" class="account-code" required autofocus />
+    </label>
+    <button type="submit" class="account-button">@L("Anmelden")</button>
+</EditForm>
+
+<p class="account-hint"><a href="account/login">@L("Zurück zur Anmeldung")</a></p>
+
+@code {
+    [SupplyParameterFromForm] private CodeInput Input { get; set; } = default!;
+    [SupplyParameterFromQuery] private string? ReturnUrl { get; set; }
+
+    private string? error;
+    private string Target => AuthSetup.IsLocal(ReturnUrl) ? ReturnUrl! : "/";
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        if (await SignIn.GetTwoFactorAuthenticationUserAsync() is null) Nav.NavigateTo("account/login");
+    }
+
+    private async Task VerifyAsync()
+    {
+        var user = await SignIn.GetTwoFactorAuthenticationUserAsync();
+        if (user is null)
+        {
+            Nav.NavigateTo("account/login");
+            return;
+        }
+        var result = await SignIn.TwoFactorRecoveryCodeSignInAsync(Input.Code.Replace(" ", ""));
+        if (result.Succeeded)
+        {
+            await AccountHelper.MarkLoginAsync(Users, user.UserName!);
+            Nav.NavigateTo(Target);
+        }
+        else if (result.IsLockedOut)
+        {
+            error = L("Zu viele Fehlversuche – das Konto ist für 5 Minuten gesperrt.");
+        }
+        else
+        {
+            error = L("Dieser Wiederherstellungscode ist ungültig oder wurde schon benutzt.");
+        }
+    }
+
+    private sealed class CodeInput
+    {
+        public string Code { get; set; } = "";
+    }
+}

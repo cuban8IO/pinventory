@@ -1,0 +1,30 @@
+@inherits LayoutComponentBase
+@inject NavigationManager Nav
+
+@* Schlichtes Layout für die Anmeldeseiten (statisch gerendert, ohne MudBlazor-Interaktivität). *@
+<div class="account-page">
+    <main class="account-card">
+        <div class="account-brand">
+            <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true">
+                <rect width="64" height="64" rx="14" fill="#4F46E5" />
+                <g stroke="#fff" stroke-width="3" stroke-linecap="round">
+                    <path d="M24 12v6M32 12v6M40 12v6M24 46v6M32 46v6M40 46v6M12 24h6M12 32h6M12 40h6M46 24h6M46 32h6M46 40h6" />
+                </g>
+                <rect x="18" y="18" width="28" height="28" rx="5" fill="none" stroke="#fff" stroke-width="3" />
+                <circle cx="32" cy="32" r="6" fill="#F59E0B" />
+            </svg>
+            <span>Pinventory</span>
+        </div>
+        @Body
+    </main>
+    <footer class="account-footer">
+        <a href="@LanguageLink("en")" lang="en">English</a>
+        <span aria-hidden="true">·</span>
+        <a href="@LanguageLink("de")" lang="de">Deutsch</a>
+    </footer>
+</div>
+
+@code {
+    private string LanguageLink(string language) =>
+        $"culture?lang={language}&returnUrl={Uri.EscapeDataString("/" + Nav.ToBaseRelativePath(Nav.Uri))}";
+}

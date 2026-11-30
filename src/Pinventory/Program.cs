@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Net;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Localization;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +10,7 @@ using MudBlazor.Services;
 using Pinventory.Components;
 using Pinventory.Data;
 using Pinventory.Services;
+using Pinventory.Services.Auth;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -23,6 +25,9 @@ builder.Configuration.AddJsonFile(paths.SettingsFile, optional: true, reloadOnCh
 
 builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
+
+// Anmeldung mit Benutzername, Passwort und optional 2FA.
+builder.AddPinventoryAuth(paths);
 
 builder.Services.AddMudServices(config =>
 {
@@ -56,7 +61,9 @@ builder.Services.AddSingleton<CertificateService>();
 builder.Services.AddSingleton<UpdateService>();
 
 var connectionString = builder.Configuration.GetConnectionString("Pinventory") is { Length: > 0 } cs ? cs : paths.DefaultConnectionString;
-builder.Services.AddDbContextFactory<PinventoryDbContext>(options => options.UseSqlite(connectionString));
+builder.Services.AddDbContextFactory<PinventoryDbContext>(options => options.UseSqlite(connectionString)
+    // Mouser-Angaben teilen sich die Tabelle mit der Ausführung – leere Angaben ergeben bewusst null.
+    .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.OptionalDependentWithoutIdentifyingPropertyWarning)));
 
 // HTTPS mit dem Zertifikat aus den Einstellungen – zusätzlich zu den HTTP-Adressen.
 builder.WebHost.ConfigureKestrel((context, kestrel) => HttpsSetup.Configure(context.Configuration, paths, kestrel));
@@ -74,6 +81,14 @@ using (var scope = app.Services.CreateScope())
     if (fresh && !string.Equals(app.Configuration["Pinventory:StarterDataLanguage"], "de", StringComparison.OrdinalIgnoreCase))
         await StarterData.TranslateAsync(db, "en");
 }
+
+// Rolle "Admin" anlegen; Befehle wie "reset-password" ausführen statt den Server zu starten.
+using (var scope = app.Services.CreateScope())
+{
+    var roles = scope.ServiceProvider.GetRequiredService<RoleManager<IdentityRole>>();
+    if (!await roles.RoleExistsAsync(Roles.Admin)) await roles.CreateAsync(new IdentityRole(Roles.Admin));
+}
+if (await AuthSetup.RunCommandAsync(app, args)) return;
 
 if (!app.Environment.IsDevelopment())
 {
@@ -93,6 +108,10 @@ localization.RequestCultureProviders =
 app.UseRequestLocalization(localization);
 
 app.UseStatusCodePagesWithReExecute("/not-found", createScopeForStatusCodePages: true);
+
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseProtectedFiles();
 
 // Lokal gespeicherte Datenblätter und Bilder unter /files/…
 var fileStore = app.Services.GetRequiredService<FileStore>();
@@ -135,7 +154,7 @@ app.MapGet("/api/backup", async () =>
     {
         if (File.Exists(db)) File.Delete(db);
     }
-});
+}).RequireAuthorization(Roles.AdminPolicy);
 
 // Entwicklung: Texte ohne englische Übersetzung auflisten.
 if (app.Environment.IsDevelopment())
@@ -148,14 +167,15 @@ app.MapGet("/culture", (HttpContext http, string? lang, string? returnUrl) =>
     http.Response.Cookies.Append(Loc.CookieName, CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(culture)),
         new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(2), IsEssential = true, SameSite = SameSiteMode.Lax, Path = "/" });
     return Results.LocalRedirect(string.IsNullOrEmpty(returnUrl) || !returnUrl.StartsWith('/') ? "/" : returnUrl);
-});
+}).AllowAnonymous();
 
 // Öffentlicher Teil des HTTPS-Zertifikats – zum Vertrauen auf Handy oder PC.
 app.MapGet("/api/certificate.crt", (CertificateService certificates) =>
     certificates.ExportPublicPem() is { } pem
         ? Results.File(System.Text.Encoding.ASCII.GetBytes(pem), "application/x-x509-ca-cert", "pinventory.crt")
-        : Results.NotFound());
+        : Results.NotFound()).AllowAnonymous();
 
+app.MapAccountEndpoints();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

@@ -135,8 +135,28 @@ Umgebungsvariablen (Docker/LXC) funktionieren ebenso – Trenner ist `__`; die v
 von Let's Encrypt, hochladen), HTTPS auf eigenem Port einschalten und die App neu starten. Die `.crt`-Datei lässt sich
 herunterladen und auf dem Handy als vertrauenswürdig installieren.
 
-**Hinweis zur Sicherheit:** Pinventory hat keine Benutzerkonten. Im Heimnetz oder hinter einem Reverse-Proxy mit
-Anmeldung betreiben – nicht direkt im Internet.
+## Benutzer und Anmeldung
+
+- Beim ersten Start fragt Pinventory nach dem **ersten Konto** – es wird Administrator.
+- **Zwei-Faktor-Anmeldung (2FA):** Kontomenü oben rechts → *Konto & Sicherheit* → *Einrichten*. QR-Code mit einer
+  Authenticator-App scannen (Aegis, 2FAS, Google oder Microsoft Authenticator …) und die 10 Wiederherstellungscodes
+  sicher aufbewahren.
+- **Administratoren** verwalten unter *Einstellungen → Benutzer* die Konten (anlegen, Passwort zurücksetzen, 2FA
+  zurücksetzen, entsperren, löschen) und dürfen als Einzige Einstellungen ändern und Sicherungen laden. Alle anderen
+  nutzen das Lager ganz normal.
+- Nach fünf falschen Passwörtern ist ein Konto 5 Minuten gesperrt. „Angemeldet bleiben“ hält die Anmeldung 30 Tage.
+- Hinter einem Reverse-Proxy mit eigener Anmeldung lässt sich die Anmeldung mit `Pinventory__Auth__Enabled=false`
+  abschalten.
+
+**Ausgesperrt?** Neues zufälliges Passwort per Kommandozeile (mit `--disable-2fa` wird auch 2FA abgeschaltet):
+
+```bash
+pinventory reset-password <benutzer>                                              # LXC / Linux-Installer
+docker exec pinventory dotnet Pinventory.dll reset-password <benutzer>              # Docker
+dotnet run --project src/Pinventory -- reset-password <benutzer>                    # aus dem Quellcode
+```
+
+Auch mit Anmeldung gilt: Pinventory im Heimnetz oder hinter VPN bzw. Reverse-Proxy betreiben, nicht direkt im Internet.
 
 ## Sicherung und Wiederherstellung
 

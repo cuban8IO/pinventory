@@ -1,0 +1,10 @@
+@page "/account/access-denied"
+@attribute [AllowAnonymous]
+@attribute [ExcludeFromInteractiveRouting]
+@layout AccountLayout
+
+<PageTitle>@L("Kein Zugriff") · Pinventory</PageTitle>
+
+<h1>@L("Kein Zugriff")</h1>
+<p class="account-lead">@L("Dafür fehlen dir die Rechte. Bitte einen Administrator fragen.")</p>
+<a class="account-button" href="/">@L("Zur Übersicht")</a>
