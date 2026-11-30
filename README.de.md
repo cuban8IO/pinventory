@@ -28,6 +28,8 @@
 - **Mouser-Anbindung** – Teilenummer tippen, `F2`: Kategorie, Wert, Eigenschaften (z.B. 10 kΩ, 1 %, 0,125 W,
   Dickschicht), Bauform, Hersteller, Datenblatt, Preisstaffeln, Bestand, Lieferzeit, Lebenszyklus und mehr werden
   übernommen. Mit **Preisverlauf** und nächtlicher Aktualisierung.
+- **Tütenetiketten scannen** – die DataMatrix-/QR-Codes auf Mouser-, DigiKey- und LCSC-Tüten (Handscanner,
+  Handykamera oder Foto): Das Bauteil wird erkannt oder mit Mouser-Daten angelegt und mit der Menge vom Etikett eingelagert.
 - **Projekte** mit Stückliste, Verfügbarkeitsprüfung, Kostenschätzung, **Kommissionieren** ins Projektlager,
   Verbrauchsbuchung und Fehlteilliste (CSV) für den Mouser-Warenkorb.
 - **BOM-Import** aus **KiCad** und **JLCPCB** – Spalten, Werte (`4k7` = 4,7 kΩ) und Bauformen (aus dem Footprint) werden
@@ -157,6 +159,27 @@ dotnet run --project src/Pinventory -- reset-password <benutzer>                
 ```
 
 Auch mit Anmeldung gilt: Pinventory im Heimnetz oder hinter VPN bzw. Reverse-Proxy betreiben, nicht direkt im Internet.
+
+## Tütenetiketten scannen
+
+*Etiketten scannen* (oder **Hier scannen** auf einer Box-Seite) liest die 2D-Codes, die Distributoren auf ihre Tüten drucken:
+
+| Quelle | Code | Gelesen wird |
+|---|---|---|
+| Mouser, DigiKey u.a. | DataMatrix (ECIA / ANSI MH10.8.2) | Hersteller-Teilenummer, Distributor-Nr., Menge, Bestellung, Ursprungsland, Los/Datumscode |
+| LCSC | QR-Code | LCSC-Nr., Hersteller-Teilenummer, Menge, Bestellung |
+| Pinventory | Box-QR-Etikett | wählt den Lagerort zum Einlagern |
+
+Drei Wege zum Scannen:
+
+- **Handscanner** (USB/Bluetooth, Tastaturmodus) ins Scannerfeld – geht auch mit reinen Teilenummern.
+- **Live-Kamera** – braucht HTTPS und einen Browser mit BarcodeDetector-API (Chrome/Edge auf Android).
+- **Foto aufnehmen** – funktioniert in jedem Browser (iPhone, Firefox …); das Foto wird auf dem Server ausgewertet.
+
+Bekannte Bauteile werden über Mouser-Nr. oder Teilenummer gefunden; unbekannte werden bei Mouser nachgeschlagen
+(Kategorie, Wert, Bauform, Eigenschaften) und nach Bestätigung angelegt – als neue Ausführung, wenn es das Bauteil in
+einer anderen Bauform schon gibt. Jeder Scan wird als Zugang mit Bestellnummer gebucht und lässt sich in der
+Sitzungsliste rückgängig machen.
 
 ## Sicherung und Wiederherstellung
 

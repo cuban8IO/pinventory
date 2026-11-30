@@ -59,6 +59,8 @@ builder.Services.AddHostedService<MouserNightlyRefresh>();
 builder.Services.AddSingleton<UserSettings>();
 builder.Services.AddSingleton<CertificateService>();
 builder.Services.AddSingleton<UpdateService>();
+builder.Services.AddSingleton<Pinventory.Services.Scanning.BarcodeImageDecoder>();
+builder.Services.AddScoped<Pinventory.Services.Scanning.ScanService>();
 
 var connectionString = builder.Configuration.GetConnectionString("Pinventory") is { Length: > 0 } cs ? cs : paths.DefaultConnectionString;
 builder.Services.AddDbContextFactory<PinventoryDbContext>(options => options.UseSqlite(connectionString)

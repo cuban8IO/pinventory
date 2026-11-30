@@ -434,3 +434,9 @@ kbd {
 /* ---- 2FA-Einrichtung ---- */
 .totp-qr { width: 180px; height: 180px; image-rendering: pixelated; background: #fff; padding: 8px; border-radius: 8px; }
 .recovery-codes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; font-family: ui-monospace, Consolas, monospace; font-size: 1rem; }
+
+/* ---- Etiketten scannen ---- */
+.scan-video-wrap { position: relative; margin-top: 12px; border-radius: 12px; overflow: hidden; background: #000; aspect-ratio: 4 / 3; }
+.scan-video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.scan-frame { position: absolute; inset: 18%; border: 3px solid rgba(245, 158, 11, .9); border-radius: 14px; box-shadow: 0 0 0 9999px rgba(0, 0, 0, .25); pointer-events: none; }
+.scan-empty { min-height: 180px; justify-content: center; text-align: center; }

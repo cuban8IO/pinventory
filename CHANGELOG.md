@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   administrators (add, reset password, reset 2FA, unlock, delete), roles *Administrator* and *User*, lockout after five
   wrong passwords, "stay signed in" for 30 days. Settings and backups are for administrators only.
 - **Two-factor authentication (2FA)** with an authenticator app (TOTP, QR code) and 10 recovery codes.
+- **Scan bag labels** (*Scan labels*): reads the DataMatrix codes on Mouser/DigiKey bags (ECIA) and LCSC QR codes via
+  handheld scanner, live camera (BarcodeDetector, HTTPS) or a photo decoded on the server; recognises or creates the part
+  with Mouser data and stocks the quantity from the label. Scanning a box QR label selects the location; *Scan here* on
+  box pages.
 - Emergency command `reset-password <user> [--disable-2fa]` (`pinventory reset-password` in LXC/Linux installs).
 
 ### Fixed

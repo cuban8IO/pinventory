@@ -44,6 +44,9 @@ else
         <MudButton Href="@($"parts/quick?location={location.Id}")" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Bolt">
             @L("Hier einlagern")
         </MudButton>
+        <MudButton Href="@($"scan?location={location.Id}")" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.QrCodeScanner">
+            @L("Hier scannen")
+        </MudButton>
         <MudButton Href="@($"labels?root={location.Id}")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.QrCode2">@L("Etikett")</MudButton>
         <MudButton Href="@($"movements?location={location.Id}")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.History">@L("Buchungen")</MudButton>
     </div>
