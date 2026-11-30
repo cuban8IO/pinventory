@@ -1,5 +1,10 @@
 // Pinventory website: lightbox, installation tabs, copy buttons and the current release version.
 (() => {
+  const de = document.documentElement.lang === "de";
+  const t = de
+    ? { copy: "Kopieren", copied: "Kopiert", select: "Markieren & kopieren", released: "veröffentlicht am", badge: "kostenlos & Open Source", locale: "de-DE" }
+    : { copy: "Copy", copied: "Copied", select: "Select & copy", released: "released", badge: "free & open source", locale: "en" };
+
   // ---- Lightbox ----
   const dialog = document.getElementById("lightbox");
   const img = document.getElementById("lb-img");
@@ -31,11 +36,11 @@
   // ---- Installation tabs (keyboard accessible) ----
   const tabs = [...document.querySelectorAll('[role="tab"]')];
   const select = (tab) => {
-    tabs.forEach((t) => {
-      const on = t === tab;
-      t.setAttribute("aria-selected", on);
-      t.tabIndex = on ? 0 : -1;
-      document.getElementById(t.getAttribute("aria-controls")).hidden = !on;
+    tabs.forEach((x) => {
+      const on = x === tab;
+      x.setAttribute("aria-selected", on);
+      x.tabIndex = on ? 0 : -1;
+      document.getElementById(x.getAttribute("aria-controls")).hidden = !on;
     });
     tab.focus();
   };
@@ -47,32 +52,37 @@
     });
   });
   const hash = location.hash.replace("#", "");
-  const fromHash = tabs.find((t) => t.id === `tab-${hash}`);
+  const fromHash = tabs.find((x) => x.id === `tab-${hash}`);
   if (fromHash) { select(fromHash); document.getElementById("install").scrollIntoView(); }
 
   // ---- Copy buttons ----
-  document.querySelectorAll(".copy").forEach((button) => button.addEventListener("click", async () => {
-    const text = button.parentElement.querySelector("code").innerText
-      .split("\n").map((line) => line.replace(/\s+#.*$/, "")).join("\n").trim();
-    try {
-      await navigator.clipboard.writeText(text);
-      button.textContent = "Copied";
-      button.classList.add("done");
-      setTimeout(() => { button.textContent = "Copy"; button.classList.remove("done"); }, 1600);
-    } catch {
-      button.textContent = "Select & copy";
-    }
-  }));
+  document.querySelectorAll(".copy").forEach((button) => {
+    button.textContent = t.copy;
+    button.addEventListener("click", async () => {
+      const text = button.parentElement.querySelector("code").innerText
+        .split("\n").map((line) => line.replace(/\s+#.*$/, "")).join("\n").trim();
+      try {
+        await navigator.clipboard.writeText(text);
+        button.textContent = t.copied;
+        button.classList.add("done");
+        setTimeout(() => { button.textContent = t.copy; button.classList.remove("done"); }, 1600);
+      } catch {
+        button.textContent = t.select;
+      }
+    });
+  });
 
   // ---- Current release from GitHub (cached for an hour) ----
   const render = (release) => {
     if (!release?.tag_name) return;
     const version = release.tag_name.replace(/^v/, "");
-    const date = release.published_at ? new Date(release.published_at).toLocaleDateString("en", { year: "numeric", month: "short", day: "numeric" }) : "";
+    const date = release.published_at
+      ? new Date(release.published_at).toLocaleDateString(t.locale, { year: "numeric", month: "short", day: "numeric" })
+      : "";
     document.getElementById("release-version").textContent = `v${version}`;
     document.getElementById("release-link").href = release.html_url;
-    document.getElementById("release-date").textContent = date ? ` · released ${date}` : "";
-    document.getElementById("version-badge").textContent = `v${version} · free & open source`;
+    document.getElementById("release-date").textContent = date ? ` · ${t.released} ${date}` : "";
+    document.getElementById("version-badge").textContent = `v${version} · ${t.badge}`;
   };
   try {
     const cached = JSON.parse(localStorage.getItem("pinventory-release") ?? "null");
