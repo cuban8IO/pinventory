@@ -16,7 +16,13 @@ public enum ItemState
     Fehlt,
 }
 
-/// <summary>Bewertung einer Stücklisten-Position: Bedarf, Bestand, im Projektlager, Fehlmenge.</summary>
+/// <summary>Menge aus einem Bestandseintrag, die einer Stücklisten-Position zugeteilt ist.</summary>
+public record Allocation(ProjectItem Item, StockItem Stock, int Quantity, bool InProject);
+
+/// <summary>
+/// Bewertung einer Stücklisten-Position: Bedarf, Bestand, im Projektlager, Fehlmenge.
+/// Bestand, den andere Positionen desselben Projekts brauchen, zählt nicht mit.
+/// </summary>
 public record ItemStatus(ProjectItem Item, string Title, string? Detail, int Needed, int Total, int InProject, int Missing,
     ItemState State, decimal? UnitPrice, string? Currency)
 {
@@ -61,15 +67,45 @@ public static class ProjectPlanner
             .SelectMany(v => v.Stock).Where(s => s.Quantity > 0).ToList();
     }
 
+    /// <summary>
+    /// Teilt den Bestand auf die Positionen auf – jedes Stück nur einmal, zuerst aus dem Projektlager, dann große Bestände.
+    /// Positionen mit fester Ausführung kommen vor denen mit beliebiger Bauform, weil diese ausweichen können.
+    /// </summary>
+    public static List<Allocation> Allocate(Project project, IReadOnlyCollection<Part> parts, IReadOnlyCollection<StorageLocation> locations)
+    {
+        var projectLocations = ProjectLocations(project, locations);
+        bool InProject(StockItem s) => s.StorageLocationId is int l && projectLocations.Contains(l);
+
+        var allocations = new List<Allocation>();
+        var used = new Dictionary<int, int>();
+        foreach (var item in project.Items.OrderBy(i => i.PartVariantId is null).ThenBy(i => i.SortOrder).ThenBy(i => i.Id))
+        {
+            var open = item.Quantity * project.BuildQuantity;
+            foreach (var stock in SourceStock(item, parts).OrderByDescending(InProject).ThenByDescending(s => s.Quantity))
+            {
+                if (open <= 0) break;
+                var take = Math.Min(open, stock.Quantity - used.GetValueOrDefault(stock.Id));
+                if (take <= 0) continue;
+                allocations.Add(new Allocation(item, stock, take, InProject(stock)));
+                used[stock.Id] = used.GetValueOrDefault(stock.Id) + take;
+                open -= take;
+            }
+        }
+        return allocations;
+    }
+
     public static List<ItemStatus> Evaluate(Project project, IReadOnlyCollection<Part> parts, IReadOnlyCollection<StorageLocation> locations,
         IReadOnlyDictionary<int, string> packages, IReadOnlyDictionary<int, List<PriceSnapshot>> prices)
     {
         var projectLocations = ProjectLocations(project, locations);
+        var allocations = Allocate(project, parts, locations);
+        // Was andere Positionen desselben Projekts von einem Bestand beanspruchen.
+        int UsedByOthers(StockItem stock, ProjectItem item) => allocations.Where(a => a.Stock.Id == stock.Id && a.Item != item).Sum(a => a.Quantity);
         return project.Items.OrderBy(i => i.SortOrder).ThenBy(i => i.Id).Select(item =>
         {
             var part = parts.FirstOrDefault(p => p.Id == item.PartId);
             var variant = part?.Variants.FirstOrDefault(v => v.Id == item.PartVariantId);
-            var stock = SourceStock(item, parts);
+            var stock = SourceStock(item, parts).Select(s => (s.StorageLocationId, Quantity: s.Quantity - UsedByOthers(s, item))).ToList();
             var needed = item.Quantity * project.BuildQuantity;
             var total = stock.Sum(s => s.Quantity);
             var inProject = stock.Where(s => s.StorageLocationId is int l && projectLocations.Contains(l)).Sum(s => s.Quantity);
@@ -116,33 +152,11 @@ public static class ProjectPlanner
     public static HashSet<int> ProjectLocations(Project project, IReadOnlyCollection<StorageLocation> locations) =>
         project.StorageLocationId is int id ? Tree.SelfAndDescendants(locations, id) : [];
 
-    /// <summary>Welche Mengen von wo ins Projektlager umgebucht werden müssen (größte Bestände zuerst).</summary>
+    /// <summary>Welche Mengen von wo ins Projektlager umgebucht werden müssen – alles Zugeteilte, das noch nicht dort liegt.</summary>
     public static List<(StockItem From, int Quantity, ItemStatus Status)> PickPlan(Project project, IReadOnlyList<ItemStatus> statuses,
-        IReadOnlyCollection<Part> parts, IReadOnlyCollection<StorageLocation> locations)
-    {
-        var projectLocations = ProjectLocations(project, locations);
-        var plan = new List<(StockItem, int, ItemStatus)>();
-        // Gleiche Bestände können von mehreren Positionen beansprucht werden – daher verbrauchte Mengen mitzählen.
-        var reserved = new Dictionary<int, int>();
-        foreach (var status in statuses.Where(s => s.InProject < s.Needed))
-        {
-            var open = status.Needed - status.InProject;
-            var sources = SourceStock(status.Item, parts)
-                .Where(s => s.StorageLocationId is not int l || !projectLocations.Contains(l))
-                .OrderByDescending(s => s.Quantity);
-            foreach (var source in sources)
-            {
-                if (open <= 0) break;
-                var available = source.Quantity - reserved.GetValueOrDefault(source.Id);
-                var take = Math.Min(open, available);
-                if (take <= 0) continue;
-                plan.Add((source, take, status));
-                reserved[source.Id] = reserved.GetValueOrDefault(source.Id) + take;
-                open -= take;
-            }
-        }
-        return plan;
-    }
+        IReadOnlyCollection<Part> parts, IReadOnlyCollection<StorageLocation> locations) =>
+        Allocate(project, parts, locations).Where(a => !a.InProject)
+            .Select(a => (a.Stock, a.Quantity, statuses.First(s => s.Item == a.Item))).ToList();
 
     /// <summary>Fehlteilliste als CSV (Semikolon, für Excel und den Mouser-BOM-Import).</summary>
     public static string MissingCsv(Project project, IEnumerable<ItemStatus> statuses, IReadOnlyCollection<Part> parts)

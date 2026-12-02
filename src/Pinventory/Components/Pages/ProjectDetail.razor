@@ -78,9 +78,9 @@ else
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.MoveDown" OnClick="PickAsync"
                        Disabled="@(project.StorageLocationId is null || statuses.All(s => s.InProject >= s.Needed))">@L("Kommissionieren")</MudButton>
         </MudTooltip>
-        <MudTooltip Text="@L("Bedarf als Entnahme buchen (nach dem Aufbau)")">
+        <MudTooltip Text="@(IsDone ? L("Projekt ist fertig – zum erneuten Buchen den Status zurücksetzen") : L("Bedarf als Entnahme buchen (nach dem Aufbau)"))">
             <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Outbox" OnClick="ConsumeAsync"
-                       Disabled="@(statuses.Count == 0)">@L("Verbrauch buchen")</MudButton>
+                       Disabled="@(statuses.Count == 0 || IsDone)">@L("Verbrauch buchen")</MudButton>
         </MudTooltip>
         <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.Download" OnClick="ExportMissingAsync"
                    Disabled="@(statuses.All(s => s.Missing == 0))">@L("Fehlteile (CSV)")</MudButton>
@@ -190,6 +190,9 @@ else
         };
     }
 
+    /// <summary>Fertige und archivierte Projekte buchen keinen Verbrauch mehr – sonst würde er doppelt gebucht.</summary>
+    private bool IsDone => project?.Status >= ProjectStatus.Fertig;
+
     private int Count(ItemState state) => statuses.Count(s => s.State == state);
 
     private static Color StateColor(ItemState state) => state switch
@@ -267,34 +270,30 @@ else
     /// <summary>Bucht den Bedarf als Entnahme aus – zuerst aus dem Projektlager, dann aus dem übrigen Lager.</summary>
     private async Task ConsumeAsync()
     {
-        if (project is null) return;
-        var projectLocations = ProjectPlanner.ProjectLocations(project, locations);
-        var shortages = statuses.Where(s => s.Item.PartId is not null && s.Total < s.Needed).ToList();
+        if (project is null || IsDone) return;
+        var shortages = statuses.Where(s => s.Item.PartId is not null && s.Missing > 0).ToList();
         var message = L("Bedarf für {0} Platine(n) als Entnahme buchen?", project.BuildQuantity)
                       + (shortages.Count > 0 ? L(" Bei {0} Position(en) reicht der Bestand nicht – dort wird gebucht, was da ist.", shortages.Count) : "");
         var confirmed = await Dialogs.ShowMessageBoxAsync(L("Verbrauch buchen"), message, yesText: L("Buchen"), cancelText: L("Abbrechen"));
         if (confirmed != true) return;
 
+        // Mit dem aktuellen Stand buchen – Bestand oder Status können sich seit dem Öffnen der Seite geändert haben.
+        await LoadAsync();
+        if (project is null || notFound) return;
+        if (IsDone)
+        {
+            Snackbar.Add(L("Der Verbrauch wurde nicht gebucht – das Projekt ist inzwischen fertig."), Severity.Warning);
+            return;
+        }
         await using var db = await DbFactory.CreateDbContextAsync();
         var booked = 0;
-        foreach (var status in statuses.Where(s => s.Item.PartId is not null && s.Needed > 0))
+        foreach (var a in ProjectPlanner.Allocate(project, parts, locations))
         {
-            var open = status.Needed;
-            var sources = ProjectPlanner.SourceStock(status.Item, parts)
-                .OrderByDescending(s => s.StorageLocationId is int l && projectLocations.Contains(l))
-                .ThenByDescending(s => s.Quantity);
-            foreach (var source in sources)
-            {
-                if (open <= 0) break;
-                var take = Math.Min(open, source.Quantity);
-                var (saved, _) = await Inventory.AddStockAsync(db, source.PartVariantId, source.StorageLocationId, -take, MovementType.Entnahme,
-                    L("Projekt {0}", project.Name));
-                booked += take;
-                open -= take;
-            }
+            await Inventory.AddStockAsync(db, a.Stock.PartVariantId, a.Stock.StorageLocationId, -a.Quantity, MovementType.Entnahme,
+                L("Projekt {0}", project.Name));
+            booked += a.Quantity;
         }
-        if (project.Status < ProjectStatus.Fertig)
-            await db.Projects.Where(p => p.Id == Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, ProjectStatus.Fertig));
+        await db.Projects.Where(p => p.Id == Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, ProjectStatus.Fertig));
         Snackbar.Add(L("{0} Stück als verbraucht gebucht.", booked), Severity.Success);
         await LoadAsync();
     }
