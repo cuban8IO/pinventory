@@ -99,6 +99,15 @@ public static class Inventory
         return (stock, created);
     }
 
+    /// <summary>Setzt den Bestand an einem Lagerort auf die gezählte Menge – die Differenz wird als Korrektur gebucht.</summary>
+    public static async Task SetStockAsync(PinventoryDbContext db, int variantId, int? locationId, int quantity)
+    {
+        var current = await db.StockItems.Where(s => s.PartVariantId == variantId && s.StorageLocationId == locationId)
+            .Select(s => s.Quantity).FirstOrDefaultAsync();
+        if (quantity < 0 || quantity == current) return;
+        await AddStockAsync(db, variantId, locationId, quantity - current, MovementType.Korrektur);
+    }
+
     /// <summary>
     /// Bucht Menge von einem Bestandseintrag an einen anderen Lagerort um. Ein leerer Quell-Eintrag wird entfernt.
     /// Liefert die tatsächlich umgebuchte Menge.

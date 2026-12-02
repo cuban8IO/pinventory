@@ -172,7 +172,11 @@
 
         await using var db = await DbFactory.CreateDbContextAsync();
         if (IsNew) db.PartVariants.Add(model);
-        else db.PartVariants.Update(model);
+        else if (!await ApplyEditsAsync(db))
+        {
+            Snackbar.Add(L("Diese Ausführung gibt es nicht (mehr)."), Severity.Warning);
+            return;
+        }
         await db.SaveChangesAsync();
 
         if (IsNew && quantity > 0)
@@ -182,6 +186,27 @@
 
         if (mouserHit is not null) await Import.ApplyAsync(model.Id, mouserHit);
         Dialog.Close(DialogResult.Ok(true));
+    }
+
+    /// <summary>Überträgt nur die Felder des Dialogs – Datenblatt, Bild und Mouser-Angaben der Ausführung bleiben erhalten.</summary>
+    private async Task<bool> ApplyEditsAsync(PinventoryDbContext db)
+    {
+        var saved = await db.PartVariants.FirstOrDefaultAsync(v => v.Id == model.Id);
+        if (saved is null) return false;
+
+        // Per F2 ein anderes Teil gewählt: Datei und Bild gehören zum alten Teil und werden neu geladen.
+        if (mouserHit is not null && !Inventory.SameText(saved.PartNumber, model.PartNumber))
+        {
+            saved.DatasheetFile = null;
+            saved.ImageFile = null;
+        }
+        saved.PackageId = model.PackageId;
+        saved.Manufacturer = model.Manufacturer;
+        saved.PartNumber = model.PartNumber;
+        saved.MouserPartNumber = model.MouserPartNumber;
+        saved.DatasheetUrl = model.DatasheetUrl;
+        saved.MinQuantity = model.MinQuantity;
+        return true;
     }
 
     private async Task DeleteAsync()
