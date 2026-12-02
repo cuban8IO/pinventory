@@ -5,6 +5,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Part page:** one card per package with its stock, Mouser details and prices instead of two separate lists. *Stock in* is
+  a labelled button (also for packages without stock), quantities can be typed in directly (booked as a correction), and the
+  master data is shown compactly with the form behind *Edit*. Short hints explain *Value* and *Attributes*.
+
+### Fixed
+
+- Editing a variant no longer removes its locally stored datasheet and image.
+
 ## [1.1.0] - 2026-11-30
 
 > **Upgrading from 1.0.0:** Pinventory now requires a sign-in. After the update, the first visit opens the setup page

@@ -1,4 +1,4 @@
-@* Bestand eines Bauteils: je Ausführung (Bauform, Hersteller, Teilenummer) die Lagerorte mit Menge. *@
+@* Bestand eines Bauteils, aufgeklappt in der Bauteilliste: je Ausführung (Bauform, Hersteller, Teilenummer) die Lagerorte mit Menge. *@
 @inject IDbContextFactory<PinventoryDbContext> DbFactory
 
 @if (Part.Variants.Count == 0)
@@ -7,7 +7,7 @@
 }
 else
 {
-    <MudSimpleTable Dense="true" Hover="true" Elevation="0" Outlined="@(!Compact)" Class="stock-table">
+    <MudSimpleTable Dense="true" Hover="true" Elevation="0" Class="stock-table">
         <thead>
             <tr>
                 <th>@L("Bauform")</th>
@@ -15,10 +15,6 @@ else
                 <th>@L("Mouser")</th>
                 <th>@L("Lagerort")</th>
                 <th style="text-align: right">@L("Menge")</th>
-                @if (HasStockActions)
-                {
-                    <th style="width: 1%"></th>
-                }
             </tr>
         </thead>
         <tbody>
@@ -35,20 +31,12 @@ else
                         {
                             <td rowspan="@rows" style="vertical-align: top">
                                 <div class="d-flex align-center gap-1 flex-wrap">
-                                    @if (!Compact && (v.ImageFile ?? v.Mouser?.ImageUrl) is not null)
-                                    {
-                                        <img class="stock-thumb" src="@(v.ImageFile is { } img ? FileStore.Url(img) : v.Mouser!.ImageUrl)" alt="" />
-                                    }
                                     <b>@PackageName(v)</b>
                                     @if (v.IsLowStock)
                                     {
                                         <MudTooltip Text="@(L("Mindestbestand {0} unterschritten", v.MinQuantity))">
                                             <MudChip T="string" Size="Size.Small" Color="Color.Error" Class="ma-0">min @v.MinQuantity</MudChip>
                                         </MudTooltip>
-                                    }
-                                    else if (v.MinQuantity > 0 && !Compact)
-                                    {
-                                        <MudText Typo="Typo.caption" Class="mud-text-secondary">min @v.MinQuantity</MudText>
                                     }
                                 </div>
                             </td>
@@ -65,24 +53,6 @@ else
                                                        Href="@(v.DatasheetFile is { } f ? FileStore.Url(f) : v.DatasheetUrl)" Target="_blank"
                                                        @onclick:stopPropagation="true" />
                                     </MudTooltip>
-                                }
-                                @if (EditVariant.HasDelegate || AddStock.HasDelegate)
-                                {
-                                    <div class="d-flex gap-1">
-                                        @if (AddStock.HasDelegate)
-                                        {
-                                            <MudTooltip Text="@L("Einlagern (andere Menge oder anderer Lagerort)")">
-                                                <MudIconButton Icon="@Icons.Material.Filled.MoveToInbox" Size="Size.Small" Color="Color.Primary"
-                                                               OnClick="() => AddStock.InvokeAsync(v)" />
-                                            </MudTooltip>
-                                        }
-                                        @if (EditVariant.HasDelegate)
-                                        {
-                                            <MudTooltip Text="@L("Ausführung bearbeiten")">
-                                                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => EditVariant.InvokeAsync(v)" />
-                                            </MudTooltip>
-                                        }
-                                    </div>
                                 }
                             </td>
                             <td rowspan="@rows" style="vertical-align: top">
@@ -120,23 +90,6 @@ else
                                 </div>
                             }
                         </td>
-                        @if (HasStockActions)
-                        {
-                            <td style="white-space: nowrap">
-                                @if (s is not null && Transfer.HasDelegate && s.Quantity > 0)
-                                {
-                                    <MudTooltip Text="@L("Umbuchen")">
-                                        <MudIconButton Icon="@Icons.Material.Filled.SwapHoriz" Size="Size.Small" OnClick="() => Transfer.InvokeAsync(s)" />
-                                    </MudTooltip>
-                                }
-                                @if (s is not null && DeleteStock.HasDelegate)
-                                {
-                                    <MudTooltip Text="@L("Bestandseintrag entfernen")">
-                                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="() => DeleteStock.InvokeAsync(s)" />
-                                    </MudTooltip>
-                                }
-                            </td>
-                        }
                     </tr>
                 }
             }
@@ -150,16 +103,7 @@ else
     [Parameter, EditorRequired] public IReadOnlyDictionary<int, string> LocationPaths { get; set; } = default!;
     [Parameter, EditorRequired] public IReadOnlyDictionary<int, string> PackageNames { get; set; } = default!;
 
-    /// <summary>Platzsparende Darstellung (z.B. aufgeklappt in der Bauteilliste).</summary>
-    [Parameter] public bool Compact { get; set; }
-
     [Parameter] public EventCallback QuantityChanged { get; set; }
-    [Parameter] public EventCallback<PartVariant> EditVariant { get; set; }
-    [Parameter] public EventCallback<PartVariant> AddStock { get; set; }
-    [Parameter] public EventCallback<StockItem> DeleteStock { get; set; }
-    [Parameter] public EventCallback<StockItem> Transfer { get; set; }
-
-    private bool HasStockActions => DeleteStock.HasDelegate || Transfer.HasDelegate;
 
     private IEnumerable<PartVariant> OrderedVariants =>
         Part.Variants.OrderBy(v => PackageName(v), StringComparer.CurrentCultureIgnoreCase).ThenBy(v => v.Id);

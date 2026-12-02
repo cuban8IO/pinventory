@@ -12,7 +12,7 @@
 <MudButton Href="parts" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ArrowBack" Size="Size.Small" Class="mb-1">
     @L("Bauteilliste")
 </MudButton>
-<MudText Typo="Typo.h4" Class="mb-4">@(IsNew ? L("Neues Bauteil einlagern") : Inventory.Title(model?.Name, model?.Value))</MudText>
+<MudText Typo="Typo.h4" Class="@(IsNew || editing ? "mb-4" : "mb-1")">@(IsNew ? L("Neues Bauteil einlagern") : Inventory.Title(model?.Name, model?.Value))</MudText>
 
 @if (notFound)
 {
@@ -24,231 +24,237 @@ else if (model is null)
 }
 else
 {
+    @* ---- Stammdaten kompakt, Formular erst nach "Bearbeiten" ---- *@
+    @if (!IsNew && !editing)
+    {
+        <div class="d-flex align-start gap-2 flex-wrap mb-4" style="max-width: 64rem">
+            <div class="flex-grow-1" style="min-width: 12rem; flex-basis: 0">
+                @if (Summary is { Length: > 0 } summary)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@summary</MudText>
+                }
+                @if (!string.IsNullOrEmpty(model.Description))
+                {
+                    <MudText Typo="Typo.body2">@model.Description</MudText>
+                }
+                @if (!string.IsNullOrEmpty(model.Notes))
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary" Style="white-space: pre-line">@model.Notes</MudText>
+                }
+                <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                    @L("Angelegt {0:g} · zuletzt geändert {1:g}", model.CreatedAt.ToLocalTime(), model.UpdatedAt.ToLocalTime())
+                </MudText>
+            </div>
+            <MudButton Variant="Variant.Outlined" Size="Size.Small" StartIcon="@Icons.Material.Filled.Edit" OnClick="() => editing = true">
+                @L("Bearbeiten")
+            </MudButton>
+        </div>
+    }
+
+    @if (IsNew || editing)
+    {
+        <EditForm Model="model" OnValidSubmit="SaveAsync" @onkeydown="OnFormKeyDown">
+            <DataAnnotationsValidator />
+
+            <MudPaper Outlined="true" Class="pa-4 mb-4" Style="max-width: 64rem" @key="formVersion">
+                <MudGrid Spacing="3">
+                    <MudItem xs="12">
+                        <div class="d-flex align-center gap-2">
+                            <MudIcon Icon="@Icons.Material.Filled.Memory" Size="Size.Small" Color="Color.Primary" />
+                            <MudText Typo="Typo.subtitle1"><b>@L("Bauteil")</b></MudText>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L("gilt für alle Bauformen")</MudText>
+                        </div>
+                    </MudItem>
+                    <MudItem xs="12" md="8">
+                        <MudTextField @bind-Value="model.Name" For="() => model.Name" Label="@L("Name")" Required="true" Immediate="true"
+                                      Placeholder="@L("z.B. 74HC165, Widerstand, BC547")" Variant="Variant.Outlined" AutoFocus="@IsNew"
+                                      Adornment="@(IsNew && Mouser.IsConfigured ? Adornment.End : Adornment.None)"
+                                      AdornmentIcon="@Icons.Material.Filled.TravelExplore" AdornmentAriaLabel="@L("Bei Mouser suchen (F2)")"
+                                      OnAdornmentClick="OpenMouserAsync"
+                                      HelperText="@(IsNew && Mouser.IsConfigured ? L("F2 oder 🔍: Daten bei Mouser nachschlagen") : null)" />
+                    </MudItem>
+                    <MudItem xs="12" md="4">
+                        <MudSelect T="int?" Value="model.CategoryId" ValueChanged="OnCategoryChanged" Label="@L("Kategorie")" Variant="Variant.Outlined"
+                                   Clearable="true" Dense="true" ToStringFunc="id => Label(categoryTree, id)">
+                            @foreach (var c in categoryTree)
+                            {
+                                <MudSelectItem T="int?" Value="c.Node.Id">
+                                    <span style="padding-left: @(c.Depth * 1.25)rem">@c.Node.Name</span>
+                                </MudSelectItem>
+                            }
+                        </MudSelect>
+                    </MudItem>
+
+                    <MudItem xs="12" md="4">
+                        <MudAutocomplete T="string" @bind-Value="model.Value" Label="@L("Wert")" Placeholder="@L("10kΩ, 100nF, 3,3V")"
+                                         SearchFunc="(t, ct) => Suggest(knownValues, t)" CoerceText="false" CoerceValue="true"
+                                         HelperText="@L("Elektrischer Hauptwert – bei ICs leer lassen")"
+                                         Variant="Variant.Outlined" MaxItems="20" />
+                    </MudItem>
+                    <MudItem xs="12" md="8">
+                        <MudTextField @bind-Value="model.Description" For="() => model.Description" Label="@L("Kurzbeschreibung")"
+                                      Placeholder="@L("z.B. 8-Bit-Schieberegister, parallel → seriell")" Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    @if (applicable.Count > 0)
+                    {
+                        <MudItem xs="12">
+                            <MudDivider Class="mb-2" />
+                            <div class="d-flex align-center gap-2">
+                                <MudIcon Icon="@Icons.Material.Filled.Tune" Size="Size.Small" Color="Color.Primary" />
+                                <MudText Typo="Typo.subtitle2">@L("Eigenschaften") · @Label(categoryTree, model.CategoryId)</MudText>
+                                <MudSpacer />
+                                <MudLink Href="@($"categories/{model.CategoryId}/attributes")" Typo="Typo.caption">@L("Eigenschaften verwalten")</MudLink>
+                            </div>
+                            <MudText Typo="Typo.caption" Class="mud-text-secondary">
+                                @L("Technische Daten der Kategorie – in der Bauteilliste durchsuchbar und als Spalten sortierbar.")
+                            </MudText>
+                        </MudItem>
+                        <AttributeFields Definitions="applicable" Values="attributeInputs" />
+                    }
+
+                    @if (IsNew)
+                    {
+                        <MudItem xs="12">
+                            <MudDivider Class="mb-2" />
+                            <div class="d-flex align-center gap-2">
+                                <MudIcon Icon="@Icons.Material.Filled.DeveloperBoard" Size="Size.Small" Color="Color.Primary" />
+                                <MudText Typo="Typo.subtitle1"><b>@L("Ausführung & Bestand")</b></MudText>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary">@L("weitere Bauformen lassen sich später ergänzen")</MudText>
+                            </div>
+                        </MudItem>
+                        <MudItem xs="12" sm="6" md="4">
+                            <PackagePicker Packages="packages" @bind-Value="variant.PackageId" />
+                        </MudItem>
+                        <MudItem xs="12" sm="6" md="4">
+                            <MudAutocomplete T="string" @bind-Value="variant.Manufacturer" Label="@L("Hersteller")"
+                                             SearchFunc="(t, ct) => Suggest(knownManufacturers, t)" CoerceText="false" CoerceValue="true"
+                                             Variant="Variant.Outlined" MaxItems="20" />
+                        </MudItem>
+                        <MudItem xs="12" sm="6" md="4">
+                            <MudTextField @bind-Value="variant.PartNumber" Label="@L("Teilenummer (MPN)")" Immediate="true" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12" sm="6" md="4">
+                            <MudTextField @bind-Value="variant.MouserPartNumber" Label="@L("Mouser-Bestellnummer")" Immediate="true" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12" md="8">
+                            <MudTextField @bind-Value="variant.DatasheetUrl" Label="@L("Datenblatt-Link")" Placeholder="@L("https://…")" Immediate="true"
+                                          Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="12" md="6">
+                            <LocationPicker Locations="locationTree" @bind-Value="locationId" />
+                        </MudItem>
+                        <MudItem xs="6" md="3">
+                            <MudNumericField T="int" @bind-Value="quantity" Label="@L("Menge")" Min="0" Variant="Variant.Outlined" />
+                        </MudItem>
+                        <MudItem xs="6" md="3">
+                            <MudNumericField T="int" @bind-Value="variant.MinQuantity" Label="@L("Mindestbestand")" Min="0"
+                                             HelperText="@L("0 = keine Warnung")" Variant="Variant.Outlined" />
+                        </MudItem>
+
+                        @if (Match is { Kind: not MatchKind.New } match)
+                        {
+                            <MudItem xs="12">
+                                @if (match.Kind == MatchKind.Duplicate)
+                                {
+                                    <MudAlert Severity="Severity.Warning" Dense="true">
+                                        <b>@match.Part!.Name @match.Part.Value</b> @L("gibt es in dieser Ausführung schon")
+                                        (@Inventory.Describe(match.Variant!, PackageName(match.Variant!.PackageId))).
+                                        @L("Speichern legt nichts doppelt an, sondern erhöht dort den Bestand.")
+                                        <MudLink Href="@($"parts/{match.Part.Id}")">@L("Zum Bauteil")</MudLink>
+                                    </MudAlert>
+                                }
+                                else
+                                {
+                                    <MudAlert Severity="Severity.Info" Dense="true">
+                                        <b>@match.Part!.Name @match.Part.Value</b> @L("gibt es schon")
+                                        (@string.Join(", ", match.Part.Variants.Select(v => PackageName(v.PackageId) ?? L("ohne Bauform")))).
+                                        @L("Speichern hängt") <b>@(PackageName(variant.PackageId) ?? L("diese Ausführung"))</b> @L("als weitere Bauform an.")
+                                        <MudLink Href="@($"parts/{match.Part.Id}")">@L("Zum Bauteil")</MudLink>
+                                    </MudAlert>
+                                }
+                            </MudItem>
+                        }
+                    }
+                    else if (NameTaken)
+                    {
+                        <MudItem xs="12">
+                            <MudAlert Severity="Severity.Warning" Dense="true">
+                                @L("Ein anderes Bauteil heißt schon „{0}“. Bitte einen anderen Namen oder Wert wählen.", Inventory.Title(model.Name, model.Value))
+                            </MudAlert>
+                        </MudItem>
+                    }
+
+                    <MudItem xs="12">
+                        <MudTextField @bind-Value="model.Notes" For="() => model.Notes" Label="@L("Notizen")" Lines="2" Sizing="InputSizing.Auto" Variant="Variant.Outlined" />
+                    </MudItem>
+
+                    <MudItem xs="12" Class="d-flex flex-wrap gap-2">
+                        <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
+                                   StartIcon="@Icons.Material.Filled.Save" OnClick="() => addAnother = false">
+                            @L("Speichern")
+                        </MudButton>
+                        @if (IsNew)
+                        {
+                            <MudTooltip Text="@L("Speichert und öffnet ein neues Formular mit gleicher Kategorie und gleichem Lagerort")">
+                                <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Primary"
+                                           StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="() => addAnother = true">
+                                    @L("Speichern & nächstes")
+                                </MudButton>
+                            </MudTooltip>
+                        }
+                        @if (IsNew)
+                        {
+                            <MudButton Href="parts" Variant="Variant.Text">@L("Abbrechen")</MudButton>
+                        }
+                        else
+                        {
+                            <MudButton Variant="Variant.Text" OnClick="CancelEditAsync">@L("Abbrechen")</MudButton>
+                        }
+                        @if (!IsNew)
+                        {
+                            <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="Duplicate">@L("Duplizieren")</MudButton>
+                            <MudSpacer />
+                            <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">
+                                @L("Löschen")
+                            </MudButton>
+                        }
+                    </MudItem>
+                </MudGrid>
+            </MudPaper>
+        </EditForm>
+    }
+
     @if (!IsNew)
     {
-        @* ---- Bestand: Bauform × Lagerort ---- *@
-        <MudPaper Outlined="true" Class="pa-4 mb-4" Style="max-width: 64rem">
+        @* ---- Ausführungen: je Bauform eine Karte mit Bestand ---- *@
+        <div style="max-width: 64rem">
             <div class="d-flex align-center gap-2 mb-2 flex-wrap">
-                <MudIcon Icon="@Icons.Material.Filled.Inventory2" Size="Size.Small" Color="Color.Primary" />
-                <MudText Typo="Typo.subtitle1"><b>@L("Bestand")</b></MudText>
-                <MudChip T="string" Size="Size.Small" Color="Color.Primary" Variant="Variant.Outlined">
-                    @L("{0} Stück", model.Variants.Sum(v => v.TotalQuantity))
-                </MudChip>
+                <MudText Typo="Typo.subtitle1">
+                    <b>@L("Gesamt {0} Stück", model.Variants.Sum(v => v.TotalQuantity))</b>
+                    <span class="mud-text-secondary">· @Plural(model.Variants.Count, "{0} Ausführung", "{0} Ausführungen")</span>
+                </MudText>
                 <MudSpacer />
+                <MudButton Href="@($"movements?part={model.Id}")" Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.History">
+                    @L("Buchungen")
+                </MudButton>
                 <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.Add"
                            OnClick="AddVariantAsync">
                     @L("Bauform hinzufügen")
                 </MudButton>
             </div>
-            <StockTable Part="model" LocationPaths="locationPaths" PackageNames="packageNames"
-                        EditVariant="EditVariantAsync" AddStock="AddStockAsync" DeleteStock="DeleteStockAsync" Transfer="TransferAsync" />
-            <div class="d-flex justify-end mt-1">
-                <MudButton Href="@($"movements?part={model.Id}")" Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.History">
-                    @L("Buchungen")
-                </MudButton>
-            </div>
-        </MudPaper>
-
-        @* ---- Ausführungen: Mouser-Angaben, Preise, Datenblatt ---- *@
-        @if (model.Variants.Count > 0)
-        {
-            <MudPaper Outlined="true" Class="pa-4 mb-4" Style="max-width: 64rem">
-                <div class="d-flex align-center gap-2 mb-2">
-                    <MudIcon Icon="@Icons.Material.Filled.DeveloperBoard" Size="Size.Small" Color="Color.Primary" />
-                    <MudText Typo="Typo.subtitle1"><b>@L("Ausführungen")</b></MudText>
-                    <MudText Typo="Typo.caption" Class="mud-text-secondary">@L("Mouser-Angaben, Preise, Datenblatt")</MudText>
-                </div>
-                <MudExpansionPanels MultiExpansion="true" Elevation="0" Outlined="true">
-                    @foreach (var v in model.Variants.OrderBy(x => PackageName(x.PackageId) ?? "~").ThenBy(x => x.Id))
-                    {
-                        <MudExpansionPanel @key="v.Id" Expanded="@(model.Variants.Count == 1)">
-                            <TitleContent>
-                                <div class="d-flex align-center gap-2 flex-wrap">
-                                    <b>@(PackageName(v.PackageId) ?? L("ohne Bauform"))</b>
-                                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@v.Manufacturer @v.PartNumber</MudText>
-                                    @if (v.Mouser?.IsObsolete == true)
-                                    {
-                                        <MudChip T="string" Size="Size.Small" Color="Color.Error">@L("abgekündigt")</MudChip>
-                                    }
-                                </div>
-                            </TitleContent>
-                            <ChildContent>
-                                <VariantDetails Item="v" Changed="ReloadStockAsync" />
-                            </ChildContent>
-                        </MudExpansionPanel>
-                    }
-                </MudExpansionPanels>
-            </MudPaper>
-        }
+            @if (model.Variants.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary mb-3">@L("Noch keine Ausführung angelegt.")</MudText>
+            }
+            @foreach (var v in model.Variants.OrderBy(x => PackageName(x.PackageId) ?? "~", StringComparer.CurrentCultureIgnoreCase).ThenBy(x => x.Id))
+            {
+                <VariantCard @key="v.Id" Item="v" PackageName="@(PackageName(v.PackageId) ?? L("ohne Bauform"))" LocationPaths="locationPaths"
+                             Expanded="@(model.Variants.Count == 1)" Changed="ReloadStockAsync" Edit="EditVariantAsync" StockIn="AddStockAsync"
+                             Transfer="TransferAsync" RemoveStock="DeleteStockAsync" />
+            }
+        </div>
     }
-
-    <EditForm Model="model" OnValidSubmit="SaveAsync" @onkeydown="OnFormKeyDown">
-        <DataAnnotationsValidator />
-
-        <MudPaper Outlined="true" Class="pa-4" Style="max-width: 64rem" @key="formVersion">
-            <MudGrid Spacing="3">
-                <MudItem xs="12">
-                    <div class="d-flex align-center gap-2">
-                        <MudIcon Icon="@Icons.Material.Filled.Memory" Size="Size.Small" Color="Color.Primary" />
-                        <MudText Typo="Typo.subtitle1"><b>@L("Bauteil")</b></MudText>
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary">@L("gilt für alle Bauformen")</MudText>
-                    </div>
-                </MudItem>
-                <MudItem xs="12" md="8">
-                    <MudTextField @bind-Value="model.Name" For="() => model.Name" Label="@L("Name")" Required="true" Immediate="true"
-                                  Placeholder="@L("z.B. 74HC165, Widerstand, BC547")" Variant="Variant.Outlined" AutoFocus="@IsNew"
-                                  Adornment="@(IsNew && Mouser.IsConfigured ? Adornment.End : Adornment.None)"
-                                  AdornmentIcon="@Icons.Material.Filled.TravelExplore" AdornmentAriaLabel="@L("Bei Mouser suchen (F2)")"
-                                  OnAdornmentClick="OpenMouserAsync"
-                                  HelperText="@(IsNew && Mouser.IsConfigured ? L("F2 oder 🔍: Daten bei Mouser nachschlagen") : null)" />
-                </MudItem>
-                <MudItem xs="12" md="4">
-                    <MudSelect T="int?" Value="model.CategoryId" ValueChanged="OnCategoryChanged" Label="@L("Kategorie")" Variant="Variant.Outlined"
-                               Clearable="true" Dense="true" ToStringFunc="id => Label(categoryTree, id)">
-                        @foreach (var c in categoryTree)
-                        {
-                            <MudSelectItem T="int?" Value="c.Node.Id">
-                                <span style="padding-left: @(c.Depth * 1.25)rem">@c.Node.Name</span>
-                            </MudSelectItem>
-                        }
-                    </MudSelect>
-                </MudItem>
-
-                <MudItem xs="12" md="4">
-                    <MudAutocomplete T="string" @bind-Value="model.Value" Label="@L("Wert")" Placeholder="@L("10kΩ, 100nF, 3,3V")"
-                                     SearchFunc="(t, ct) => Suggest(knownValues, t)" CoerceText="false" CoerceValue="true"
-                                     Variant="Variant.Outlined" MaxItems="20" />
-                </MudItem>
-                <MudItem xs="12" md="8">
-                    <MudTextField @bind-Value="model.Description" For="() => model.Description" Label="@L("Kurzbeschreibung")"
-                                  Placeholder="@L("z.B. 8-Bit-Schieberegister, parallel → seriell")" Variant="Variant.Outlined" />
-                </MudItem>
-
-                @if (applicable.Count > 0)
-                {
-                    <MudItem xs="12">
-                        <MudDivider Class="mb-2" />
-                        <div class="d-flex align-center gap-2">
-                            <MudIcon Icon="@Icons.Material.Filled.Tune" Size="Size.Small" Color="Color.Primary" />
-                            <MudText Typo="Typo.subtitle2">@L("Eigenschaften") · @Label(categoryTree, model.CategoryId)</MudText>
-                            <MudSpacer />
-                            <MudLink Href="@($"categories/{model.CategoryId}/attributes")" Typo="Typo.caption">@L("Eigenschaften verwalten")</MudLink>
-                        </div>
-                    </MudItem>
-                    <AttributeFields Definitions="applicable" Values="attributeInputs" />
-                }
-
-                @if (IsNew)
-                {
-                    <MudItem xs="12">
-                        <MudDivider Class="mb-2" />
-                        <div class="d-flex align-center gap-2">
-                            <MudIcon Icon="@Icons.Material.Filled.DeveloperBoard" Size="Size.Small" Color="Color.Primary" />
-                            <MudText Typo="Typo.subtitle1"><b>@L("Ausführung & Bestand")</b></MudText>
-                            <MudText Typo="Typo.caption" Class="mud-text-secondary">@L("weitere Bauformen lassen sich später ergänzen")</MudText>
-                        </div>
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="4">
-                        <PackagePicker Packages="packages" @bind-Value="variant.PackageId" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="4">
-                        <MudAutocomplete T="string" @bind-Value="variant.Manufacturer" Label="@L("Hersteller")"
-                                         SearchFunc="(t, ct) => Suggest(knownManufacturers, t)" CoerceText="false" CoerceValue="true"
-                                         Variant="Variant.Outlined" MaxItems="20" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="4">
-                        <MudTextField @bind-Value="variant.PartNumber" Label="@L("Teilenummer (MPN)")" Immediate="true" Variant="Variant.Outlined" />
-                    </MudItem>
-                    <MudItem xs="12" sm="6" md="4">
-                        <MudTextField @bind-Value="variant.MouserPartNumber" Label="@L("Mouser-Bestellnummer")" Immediate="true" Variant="Variant.Outlined" />
-                    </MudItem>
-                    <MudItem xs="12" md="8">
-                        <MudTextField @bind-Value="variant.DatasheetUrl" Label="@L("Datenblatt-Link")" Placeholder="@L("https://…")" Immediate="true"
-                                      Variant="Variant.Outlined" />
-                    </MudItem>
-                    <MudItem xs="12" md="6">
-                        <LocationPicker Locations="locationTree" @bind-Value="locationId" />
-                    </MudItem>
-                    <MudItem xs="6" md="3">
-                        <MudNumericField T="int" @bind-Value="quantity" Label="@L("Menge")" Min="0" Variant="Variant.Outlined" />
-                    </MudItem>
-                    <MudItem xs="6" md="3">
-                        <MudNumericField T="int" @bind-Value="variant.MinQuantity" Label="@L("Mindestbestand")" Min="0"
-                                         HelperText="@L("0 = keine Warnung")" Variant="Variant.Outlined" />
-                    </MudItem>
-
-                    @if (Match is { Kind: not MatchKind.New } match)
-                    {
-                        <MudItem xs="12">
-                            @if (match.Kind == MatchKind.Duplicate)
-                            {
-                                <MudAlert Severity="Severity.Warning" Dense="true">
-                                    <b>@match.Part!.Name @match.Part.Value</b> @L("gibt es in dieser Ausführung schon")
-                                    (@Inventory.Describe(match.Variant!, PackageName(match.Variant!.PackageId))).
-                                    @L("Speichern legt nichts doppelt an, sondern erhöht dort den Bestand.")
-                                    <MudLink Href="@($"parts/{match.Part.Id}")">@L("Zum Bauteil")</MudLink>
-                                </MudAlert>
-                            }
-                            else
-                            {
-                                <MudAlert Severity="Severity.Info" Dense="true">
-                                    <b>@match.Part!.Name @match.Part.Value</b> @L("gibt es schon")
-                                    (@string.Join(", ", match.Part.Variants.Select(v => PackageName(v.PackageId) ?? L("ohne Bauform")))).
-                                    @L("Speichern hängt") <b>@(PackageName(variant.PackageId) ?? L("diese Ausführung"))</b> @L("als weitere Bauform an.")
-                                    <MudLink Href="@($"parts/{match.Part.Id}")">@L("Zum Bauteil")</MudLink>
-                                </MudAlert>
-                            }
-                        </MudItem>
-                    }
-                }
-                else if (NameTaken)
-                {
-                    <MudItem xs="12">
-                        <MudAlert Severity="Severity.Warning" Dense="true">
-                            @L("Ein anderes Bauteil heißt schon „{0}“. Bitte einen anderen Namen oder Wert wählen.", Inventory.Title(model.Name, model.Value))
-                        </MudAlert>
-                    </MudItem>
-                }
-
-                <MudItem xs="12">
-                    <MudTextField @bind-Value="model.Notes" For="() => model.Notes" Label="@L("Notizen")" Lines="2" Sizing="InputSizing.Auto" Variant="Variant.Outlined" />
-                </MudItem>
-
-                <MudItem xs="12" Class="d-flex flex-wrap gap-2">
-                    <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Filled" Color="Color.Primary"
-                               StartIcon="@Icons.Material.Filled.Save" OnClick="() => addAnother = false">
-                        @L("Speichern")
-                    </MudButton>
-                    @if (IsNew)
-                    {
-                        <MudTooltip Text="@L("Speichert und öffnet ein neues Formular mit gleicher Kategorie und gleichem Lagerort")">
-                            <MudButton ButtonType="ButtonType.Submit" Variant="Variant.Outlined" Color="Color.Primary"
-                                       StartIcon="@Icons.Material.Filled.PlaylistAdd" OnClick="() => addAnother = true">
-                                @L("Speichern & nächstes")
-                            </MudButton>
-                        </MudTooltip>
-                    }
-                    <MudButton Href="parts" Variant="Variant.Text">@(IsNew ? L("Abbrechen") : L("Zurück"))</MudButton>
-                    @if (!IsNew)
-                    {
-                        <MudButton Variant="Variant.Text" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="Duplicate">@L("Duplizieren")</MudButton>
-                        <MudSpacer />
-                        <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">
-                            @L("Löschen")
-                        </MudButton>
-                    }
-                </MudItem>
-                @if (!IsNew)
-                {
-                    <MudItem xs="12">
-                        <MudText Typo="Typo.caption" Class="mud-text-secondary">
-                            @L("Angelegt {0:g} · zuletzt geändert {1:g}", model.CreatedAt.ToLocalTime(), model.UpdatedAt.ToLocalTime())
-                        </MudText>
-                    </MudItem>
-                }
-            </MudGrid>
-        </MudPaper>
-    </EditForm>
 }
 
 @code {
@@ -262,6 +268,9 @@ else
     private Part? model;
     private bool notFound;
     private bool addAnother;
+
+    /// <summary>Stammdaten-Formular eines vorhandenen Bauteils ist geöffnet.</summary>
+    private bool editing;
 
     // Nur beim Anlegen: erste Ausführung und Bestand.
     private PartVariant variant = new();
@@ -306,6 +315,7 @@ else
     protected override async Task OnParametersSetAsync()
     {
         notFound = false;
+        editing = false;
         await using var db = await DbFactory.CreateDbContextAsync();
 
         categories = await db.Categories.AsNoTracking().ToListAsync();
@@ -359,6 +369,20 @@ else
             .ToDictionaryAsync(v => v.AttributeDefinitionId, v => (string?)v.Value);
         foreach (var key in attributeInputs.Keys.ToList())
             if (byId.TryGetValue(key, out var def)) attributeInputs[key] = Attributes.ToInput(def, attributeInputs[key]);
+    }
+
+    /// <summary>Kategorie und gefüllte Eigenschaften in einer Zeile, z.B. "Halbleiter › Logik-ICs · Familie 74HC".</summary>
+    private string Summary => string.Join(" · ", new[] { Label(categoryTree, model?.CategoryId) }
+        .Concat(applicable.Select(d => attributeInputs.GetValueOrDefault(d.Id) is { Length: > 0 } text ? $"{d.Name} {text} {d.Unit}".Trim() : ""))
+        .Where(t => t.Length > 0));
+
+    /// <summary>Verwirft die Eingaben und schließt das Formular.</summary>
+    private async Task CancelEditAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await LoadPartAsync(db);
+        applicable = Attributes.For(model?.CategoryId, categories, definitions);
+        editing = false;
     }
 
     /// <summary>Nach Änderungen im Bestand: Ausführungen und Bestand neu laden, Eingaben im Formular behalten.</summary>
@@ -480,6 +504,7 @@ else
             .SetProperty(p => p.UpdatedAt, DateTime.UtcNow));
         await Attributes.ReplaceValuesAsync(db, model.Id, stored);
         await ReloadStockAsync();
+        editing = false;
         Snackbar.Add(L("\"{0}\" gespeichert.", model.Name), Severity.Success);
     }
 

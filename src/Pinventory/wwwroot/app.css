@@ -343,6 +343,38 @@ kbd {
     background: #fff;
 }
 
+.variant-card .stock-thumb {
+    width: 40px;
+    height: 40px;
+}
+
+.variant-stock {
+    margin: .75rem 0 .5rem;
+}
+
+.variant-stock-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .25rem 1rem;
+    padding: .25rem 0;
+    border-top: 1px solid var(--mud-palette-lines-default);
+}
+
+.variant-stock-location {
+    flex: 1 1 12rem;
+}
+
+.qty-input {
+    width: 5rem;
+    flex: none;
+}
+
+    .qty-input input {
+        text-align: center;
+        font-variant-numeric: tabular-nums;
+    }
+
 .price-chart {
     width: 100%;
     height: auto;

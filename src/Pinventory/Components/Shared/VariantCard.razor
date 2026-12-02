@@ -1,0 +1,162 @@
+@* Karte einer Ausführung auf der Bauteilseite: Bauform, Teilenummer, Bestand je Lagerort, Mouser-Angaben zum Aufklappen. *@
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+@inject ISnackbar Snackbar
+
+<MudPaper Outlined="true" Class="pa-4 mb-3 variant-card">
+    @* ---- Kopf ---- *@
+    <div class="d-flex align-center gap-3 flex-wrap">
+        @if (ImageSrc is { } src)
+        {
+            <img class="stock-thumb" src="@src" alt="" />
+        }
+        <div class="flex-grow-1" style="min-width: 12rem">
+            <div class="d-flex align-center gap-2 flex-wrap">
+                <MudText Typo="Typo.subtitle1"><b>@PackageName</b></MudText>
+                @if (Item.IsLowStock)
+                {
+                    <MudTooltip Text="@(L("Mindestbestand {0} unterschritten", Item.MinQuantity))">
+                        <MudChip T="string" Size="Size.Small" Color="Color.Error" Class="ma-0">min @Item.MinQuantity</MudChip>
+                    </MudTooltip>
+                }
+                else if (Item.MinQuantity > 0)
+                {
+                    <MudText Typo="Typo.caption" Class="mud-text-secondary">min @Item.MinQuantity</MudText>
+                }
+                @if (Item.Mouser?.IsObsolete == true)
+                {
+                    <MudChip T="string" Size="Size.Small" Color="Color.Error" Class="ma-0">@L("abgekündigt")</MudChip>
+                }
+            </div>
+            <div class="d-flex align-center flex-wrap" style="column-gap: .5rem">
+                @if (Maker.Length > 0)
+                {
+                    <MudText Typo="Typo.body2" Class="mud-text-secondary">@Maker</MudText>
+                }
+                @if (!string.IsNullOrEmpty(Item.MouserPartNumber))
+                {
+                    <MudLink Href="@StockTable.MouserUrl(Item.MouserPartNumber)" Target="_blank" Typo="Typo.body2">@Item.MouserPartNumber</MudLink>
+                }
+            </div>
+        </div>
+
+        <MudText Typo="Typo.subtitle1" Style="white-space: nowrap"><b>@L("{0} Stück", Item.TotalQuantity)</b></MudText>
+        <div class="d-flex align-center gap-1">
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" StartIcon="@Icons.Material.Filled.MoveToInbox"
+                       OnClick="() => StockIn.InvokeAsync(Item)">@L("Einlagern")</MudButton>
+            @if (DatasheetHref is { } sheet)
+            {
+                <MudTooltip Text="@(Item.DatasheetFile is not null ? L("Datenblatt öffnen (lokal)") : L("Datenblatt öffnen"))">
+                    <MudIconButton Icon="@Icons.Material.Filled.Description" Size="Size.Small" Href="@sheet" Target="_blank" />
+                </MudTooltip>
+            }
+            <MudTooltip Text="@L("Ausführung bearbeiten")">
+                <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" OnClick="() => Edit.InvokeAsync(Item)"
+                               aria-label="@L("Ausführung bearbeiten")" />
+            </MudTooltip>
+        </div>
+    </div>
+
+    @* ---- Bestand je Lagerort ---- *@
+    <div class="variant-stock">
+        @if (Item.Stock.Count == 0)
+        {
+            <MudText Typo="Typo.body2" Class="mud-text-secondary">@L("Noch nichts eingelagert.")</MudText>
+        }
+        @foreach (var stock in OrderedStock)
+        {
+            var s = stock;
+            <div class="variant-stock-row" @key="s.Id">
+                <MudText Typo="Typo.body2" Class="@($"variant-stock-location {(s.StorageLocationId is null ? "mud-text-secondary" : "")}")">@LocationName(s)</MudText>
+                <div class="d-flex align-center gap-1">
+                    <MudIconButton Icon="@Icons.Material.Filled.Remove" Size="Size.Small" Disabled="@(s.Quantity == 0)"
+                                   OnClick="() => ChangeAsync(s, -1)" aria-label="@L("Eins entnehmen")" />
+                    <MudTextField T="string" @key="@((s.Id, inputVersion))" Value="@s.Quantity.ToString()" ValueChanged="v => SetAsync(s, v)"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" InputMode="InputMode.numeric" Class="qty-input"
+                                  aria-label="@L("Menge")" autocomplete="off" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Add" Size="Size.Small" OnClick="() => ChangeAsync(s, +1)"
+                                   aria-label="@L("Eins hinzufügen")" />
+                </div>
+                <div class="d-flex align-center gap-1">
+                    <MudButton Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.SwapHoriz" Disabled="@(s.Quantity == 0)"
+                               OnClick="() => Transfer.InvokeAsync(s)">@L("Umbuchen")</MudButton>
+                    <MudTooltip Text="@L("Bestandseintrag entfernen")">
+                        <MudIconButton Icon="@Icons.Material.Filled.Close" Size="Size.Small" OnClick="() => RemoveStock.InvokeAsync(s)"
+                                       aria-label="@L("Bestandseintrag entfernen")" />
+                    </MudTooltip>
+                </div>
+            </div>
+        }
+    </div>
+
+    @* ---- Mouser-Angaben, Preise, Datenblatt ---- *@
+    <MudButton Variant="Variant.Text" Size="Size.Small" OnClick="() => showDetails = !showDetails" aria-expanded="@(showDetails ? "true" : "false")"
+               StartIcon="@(showDetails ? Icons.Material.Filled.ExpandLess : Icons.Material.Filled.ExpandMore)">
+        @L("Mouser-Angaben, Preise, Datenblatt")
+    </MudButton>
+    @if (showDetails)
+    {
+        <div class="mt-3">
+            <VariantDetails Item="Item" Changed="Changed" />
+        </div>
+    }
+</MudPaper>
+
+@code {
+    [Parameter, EditorRequired] public PartVariant Item { get; set; } = default!;
+    [Parameter, EditorRequired] public string PackageName { get; set; } = "";
+    [Parameter, EditorRequired] public IReadOnlyDictionary<int, string> LocationPaths { get; set; } = default!;
+
+    /// <summary>Mouser-Angaben beim Öffnen schon aufgeklappt (z.B. wenn es nur eine Ausführung gibt).</summary>
+    [Parameter] public bool Expanded { get; set; }
+
+    /// <summary>Bestand oder Angaben haben sich geändert – die Seite lädt neu.</summary>
+    [Parameter] public EventCallback Changed { get; set; }
+    [Parameter] public EventCallback<PartVariant> Edit { get; set; }
+    [Parameter] public EventCallback<PartVariant> StockIn { get; set; }
+    [Parameter] public EventCallback<StockItem> Transfer { get; set; }
+    [Parameter] public EventCallback<StockItem> RemoveStock { get; set; }
+
+    private bool showDetails;
+
+    /// <summary>Erhöht sich bei ungültiger Eingabe → das Mengenfeld zeigt wieder den gespeicherten Wert.</summary>
+    private int inputVersion;
+
+    private string? ImageSrc => Item.ImageFile is { } f ? FileStore.Url(f) : Item.Mouser?.ImageUrl;
+
+    private string? DatasheetHref => Item.DatasheetFile is { } f ? FileStore.Url(f)
+        : string.IsNullOrEmpty(Item.DatasheetUrl) ? null : Item.DatasheetUrl;
+
+    private string Maker =>
+        string.Join(" ", new[] { Item.Manufacturer, Item.PartNumber }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    private IEnumerable<StockItem> OrderedStock =>
+        Item.Stock.OrderBy(s => s.StorageLocationId is int id ? LocationPaths.GetValueOrDefault(id) ?? "" : "~", StringComparer.CurrentCultureIgnoreCase);
+
+    protected override void OnInitialized() => showDetails = Expanded;
+
+    private string LocationName(StockItem s) =>
+        s.StorageLocationId is int id ? LocationPaths.GetValueOrDefault(id) ?? "" : L("ohne Lagerort");
+
+    private async Task ChangeAsync(StockItem stock, int delta)
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await Inventory.AddStockAsync(db, stock.PartVariantId, stock.StorageLocationId, delta);
+        await Changed.InvokeAsync();
+    }
+
+    private async Task SetAsync(StockItem stock, string? input)
+    {
+        if (!int.TryParse(input?.Trim(), out var quantity) || quantity < 0)
+        {
+            Snackbar.Add(L("Bitte eine ganze Zahl ab 0 eingeben."), Severity.Warning);
+            inputVersion++;
+            return;
+        }
+        if (quantity == stock.Quantity) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await Inventory.SetStockAsync(db, stock.PartVariantId, stock.StorageLocationId, quantity);
+        Snackbar.Add(L("Bestand auf {0} korrigiert.", quantity), Severity.Success);
+        await Changed.InvokeAsync();
+    }
+}
