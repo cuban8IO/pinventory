@@ -308,6 +308,27 @@ public static partial class BomImport
         line.MatchInfo = $"{Inventory.Title(part.Name, part.Value)}{detail} ({how})";
     }
 
+    /// <summary>
+    /// Verfügbarer Bestand und Fehlmenge je Zeile. Zeilen mit demselben Bauteil teilen sich den Bestand wie in einem Projekt
+    /// (<see cref="ProjectPlanner.Allocate"/>) – jedes Stück zählt nur einmal.
+    /// </summary>
+    public static Dictionary<BomLine, (int Available, int Missing)> Availability(IReadOnlyCollection<BomLine> lines, int buildQuantity,
+        IReadOnlyCollection<Part> parts)
+    {
+        var items = lines.ToDictionary(l => l, l => new ProjectItem
+        {
+            PartId = l.PartId,
+            PartVariantId = l.VariantId,
+            Quantity = l.Quantity,
+            SortOrder = l.Index,
+            Name = l.Title,
+        });
+        var project = new Project { BuildQuantity = buildQuantity, Items = [.. items.Values] };
+        var statuses = ProjectPlanner.Evaluate(project, parts, [], new Dictionary<int, string>(), new Dictionary<int, List<PriceSnapshot>>())
+            .ToDictionary(s => s.Item);
+        return items.ToDictionary(x => x.Key, x => (statuses[x.Value].Total, statuses[x.Value].Missing));
+    }
+
     // ---------- Mouser ----------
 
     /// <summary>Suchbegriff für Mouser: Teilenummer, sonst Bauteilart + Wert + Bauform ("resistor 10k 0805").</summary>
@@ -351,14 +372,21 @@ public static partial class BomImport
                                                      || s.Contains("End of Life", StringComparison.OrdinalIgnoreCase)
                                                      || s.Contains("Not Recommended", StringComparison.OrdinalIgnoreCase))) score -= 5;
 
-                var orderQuantity = OrderQuantity(needed, hit.MinOrderQuantity, hit.OrderMultiple);
-                var priceBreak = hit.PriceBreaks.LastOrDefault(b => b.Quantity <= orderQuantity) ?? hit.PriceBreaks.FirstOrDefault();
-                return new BomCandidate(hit, package, score, orderQuantity, priceBreak?.Price, priceBreak?.Currency);
+                return WithOrder(new BomCandidate(hit, package, score, 0, null, null), needed);
             })
             .OrderByDescending(c => c.Score)
             .ThenBy(c => c.Total ?? decimal.MaxValue)
             .Take(3)
             .ToList();
+    }
+
+    /// <summary>Setzt Bestellmenge und Staffelpreis eines Vorschlags für die benötigte Menge.</summary>
+    public static BomCandidate WithOrder(BomCandidate candidate, int needed)
+    {
+        var hit = candidate.Part;
+        var orderQuantity = OrderQuantity(needed, hit.MinOrderQuantity, hit.OrderMultiple);
+        var priceBreak = hit.PriceBreaks.LastOrDefault(b => b.Quantity <= orderQuantity) ?? hit.PriceBreaks.FirstOrDefault();
+        return candidate with { OrderQuantity = orderQuantity, UnitPrice = priceBreak?.Price, Currency = priceBreak?.Currency };
     }
 
     /// <summary>Bestellmenge: mindestens die Mindestmenge, aufgerundet auf das Bestellvielfache.</summary>
