@@ -70,8 +70,8 @@
     <div class="d-flex flex-wrap align-center gap-2 mb-2">
         <MudText Typo="Typo.h6" Class="mr-2">@L("Abgleich")</MudText>
         <MudChip T="string" Size="Size.Small" Color="Color.Success" Variant="Variant.Outlined">@L("{0} im Lager", Active.Count(l => Missing(l) == 0))</MudChip>
-        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">@L("{0} teilweise", Active.Count(l => Missing(l) > 0 && l.Stock > 0))</MudChip>
-        <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">@L("{0} fehlen", Active.Count(l => l.Stock == 0))</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Warning" Variant="Variant.Outlined">@L("{0} teilweise", Active.Count(l => Missing(l) > 0 && Available(l) > 0))</MudChip>
+        <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined">@L("{0} fehlen", Active.Count(l => Available(l) == 0))</MudChip>
         @if (OrderTotal is decimal total)
         {
             <MudChip T="string" Size="Size.Small" Variant="Variant.Outlined">@L("Bestellung ca. {0}", BomImport.Money(total, OrderCurrency))</MudChip>
@@ -114,8 +114,9 @@
             {
                 var line = l;
                 var missing = Missing(line);
+                var available = Available(line);
                 <tr @key="line.Index" class="@(line.Include ? "" : "bom-excluded")">
-                    <td><MudCheckBox T="bool" Value="line.Include" ValueChanged="v => line.Include = v" Dense="true" Size="Size.Small" /></td>
+                    <td><MudCheckBox T="bool" Value="line.Include" ValueChanged="v => OnIncludeChanged(line, v)" Dense="true" Size="Size.Small" /></td>
                     <td style="max-width: 10rem"><MudText Typo="Typo.caption" Class="d-block text-truncate">@line.References</MudText></td>
                     <td>
                         <b>@line.Title</b>
@@ -141,8 +142,8 @@
                     <td>
                         @if (line.PartId is not null)
                         {
-                            <MudChip T="string" Size="Size.Small" Color="@(missing == 0 ? Color.Success : line.Stock > 0 ? Color.Warning : Color.Error)" Class="ma-0">
-                                @(missing == 0 ? $"{line.Stock} da" : L("{0} da · fehlen {1}", line.Stock, missing))
+                            <MudChip T="string" Size="Size.Small" Color="@(missing == 0 ? Color.Success : available > 0 ? Color.Warning : Color.Error)" Class="ma-0">
+                                @(missing == 0 ? $"{available} da" : L("{0} da · fehlen {1}", available, missing))
                             </MudChip>
                             <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">@line.MatchInfo</MudText>
                         }
@@ -213,6 +214,7 @@
     private string? fileName;
     private BomTable? table;
     private List<BomLine> lines = [];
+    private Dictionary<BomLine, (int Available, int Missing)> availability = [];
     private List<Part> parts = [];
     private List<Package> packages = [];
     private Dictionary<int, string> packageNames = [];
@@ -223,7 +225,9 @@
 
     private List<BomLine> Active => lines.Where(l => l.Include).ToList();
     private int Needed(BomLine line) => line.Quantity * buildQuantity;
-    private int Missing(BomLine line) => Math.Max(0, Needed(line) - line.Stock);
+    // Abgewählte Zeilen beanspruchen keinen Bestand und werden für sich bewertet.
+    private int Available(BomLine line) => availability.TryGetValue(line, out var a) ? a.Available : line.Stock;
+    private int Missing(BomLine line) => availability.TryGetValue(line, out var a) ? a.Missing : Math.Max(0, Needed(line) - line.Stock);
 
     private decimal? OrderTotal => Active.Where(l => Missing(l) > 0 && l.Candidate?.Total is not null).Select(l => l.Candidate!.Total!.Value)
         .DefaultIfEmpty().Sum() is var sum && sum > 0 ? sum : null;
@@ -241,6 +245,7 @@
         parts = await db.Parts.AsNoTracking().Include(p => p.Variants).ThenInclude(v => v.Stock).AsSplitQuery().ToListAsync();
         packages = await db.Packages.AsNoTracking().ToListAsync();
         packageNames = packages.ToDictionary(p => p.Id, p => p.Name);
+        Recalculate();
     }
 
     private static string ColumnName(BomColumn c) => c switch
@@ -294,13 +299,32 @@
         Rebuild();
     }
 
-    private void OnBuildQuantityChanged(int value) => buildQuantity = Math.Max(1, value);
+    private void OnBuildQuantityChanged(int value)
+    {
+        buildQuantity = Math.Max(1, value);
+        Recalculate();
+    }
+
+    private void OnIncludeChanged(BomLine line, bool include)
+    {
+        line.Include = include;
+        Recalculate();
+    }
+
+    /// <summary>Teilt den Bestand neu auf und passt die Bestellmengen der Mouser-Vorschläge an die Fehlmengen an.</summary>
+    private void Recalculate()
+    {
+        availability = BomImport.Availability(Active, buildQuantity, parts);
+        foreach (var line in Active.Where(l => Missing(l) > 0))
+            line.Candidates = line.Candidates.Select(c => BomImport.WithOrder(c, Missing(line))).ToList();
+    }
 
     private void Rebuild()
     {
         if (table is null) return;
         lines = BomImport.BuildLines(table, packages);
         BomImport.MatchInventory(lines, parts, packageNames);
+        Recalculate();
     }
 
     private string CandidateText(BomLine line, int index)
