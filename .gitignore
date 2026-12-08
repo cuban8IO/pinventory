@@ -503,3 +503,6 @@ src/Pinventory/files/
 src/Pinventory/pinventory.settings.json
 src/Pinventory/pinventory.settings.json.tmp
 src/Pinventory/certs/
+
+# Data-Protection-Schlüssel (Anmelde-Cookies, Antiforgery) – geheim, nie versionieren
+src/Pinventory/keys/

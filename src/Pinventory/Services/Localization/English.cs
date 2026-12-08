@@ -133,6 +133,7 @@ public static partial class Loc
         ["Der Datenblatt-Link ist keine gültige URL."] = "The datasheet link is not a valid URL.",
         ["Der Schlüssel wird nur im Datenordner gespeichert und nie angezeigt."] = "The key is stored only in the data folder and never displayed.",
         ["Der Verbrauch wurde nicht gebucht – das Projekt ist inzwischen fertig."] = "Consumption was not booked – the project has been completed in the meantime.",
+        ["Der Verbrauch wurde nicht gebucht – beim Speichern ist ein Fehler aufgetreten. Der Bestand ist unverändert."] = "Consumption was not booked – an error occurred while saving. The stock is unchanged.",
         ["Der Verlauf entsteht mit jeder Aktualisierung (auch nachts automatisch)."] = "The history grows with every refresh (also automatically at night).",
         ["Der aktuelle Entwicklungsstand vom {0:g} – neue Funktionen zuerst, aber"] = "The current development state from {0:g} – new features first, but",
         ["Der aktuelle Entwicklungsstand – neue Funktionen zuerst, aber"] = "The current development state – new features first, but",

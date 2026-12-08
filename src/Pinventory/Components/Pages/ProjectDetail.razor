@@ -4,6 +4,7 @@
 @inject ISnackbar Snackbar
 @inject NavigationManager Nav
 @inject IJSRuntime JS
+@inject ILogger<ProjectDetail> Logger
 
 <PageTitle>@(project?.Name ?? L("Projekt")) · Pinventory</PageTitle>
 
@@ -285,15 +286,37 @@ else
             Snackbar.Add(L("Der Verbrauch wurde nicht gebucht – das Projekt ist inzwischen fertig."), Severity.Warning);
             return;
         }
-        await using var db = await DbFactory.CreateDbContextAsync();
+        // Alles oder nichts: Bricht eine Buchung ab, bleibt weder ein Teil der Entnahmen noch der Status "Fertig" stehen.
         var booked = 0;
-        foreach (var a in ProjectPlanner.Allocate(project, parts, locations))
+        try
         {
-            await Inventory.AddStockAsync(db, a.Stock.PartVariantId, a.Stock.StorageLocationId, -a.Quantity, MovementType.Entnahme,
-                L("Projekt {0}", project.Name));
-            booked += a.Quantity;
+            await using var db = await DbFactory.CreateDbContextAsync();
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            // Status zuerst setzen – nur wenn das Projekt noch nicht fertig ist. So bucht ein gleichzeitiger zweiter Aufruf nichts.
+            var claimed = await db.Projects.Where(p => p.Id == Id && p.Status < ProjectStatus.Fertig)
+                .ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, ProjectStatus.Fertig).SetProperty(p => p.UpdatedAt, DateTime.UtcNow));
+            if (claimed == 0)
+            {
+                Snackbar.Add(L("Der Verbrauch wurde nicht gebucht – das Projekt ist inzwischen fertig."), Severity.Warning);
+                await LoadAsync();
+                return;
+            }
+            foreach (var a in ProjectPlanner.Allocate(project, parts, locations))
+            {
+                await Inventory.AddStockAsync(db, a.Stock.PartVariantId, a.Stock.StorageLocationId, -a.Quantity, MovementType.Entnahme,
+                    L("Projekt {0}", project.Name));
+                booked += a.Quantity;
+            }
+            await transaction.CommitAsync();
         }
-        await db.Projects.Where(p => p.Id == Id).ExecuteUpdateAsync(s => s.SetProperty(p => p.Status, ProjectStatus.Fertig));
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Verbrauch für Projekt {ProjectId} konnte nicht gebucht werden", Id);
+            Snackbar.Add(L("Der Verbrauch wurde nicht gebucht – beim Speichern ist ein Fehler aufgetreten. Der Bestand ist unverändert."),
+                Severity.Error);
+            await LoadAsync();
+            return;
+        }
         Snackbar.Add(L("{0} Stück als verbraucht gebucht.", booked), Severity.Success);
         await LoadAsync();
     }
