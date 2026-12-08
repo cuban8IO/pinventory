@@ -17,7 +17,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Projects:** stock is shared between bill-of-materials lines that use the same part instead of being counted for each
   line – availability, missing-parts CSV, picking and consumption booking are now consistent.
 - **Projects:** booking consumption uses the current stock, reports the quantity actually booked and is no longer possible
-  once the project is done.
+  once the project is done. It is booked completely or not at all, so an error no longer leaves partial withdrawals that
+  would be booked twice on the next attempt.
 - **BOM import:** stock is shared between lines that use the same part, so the preview, the Mouser search and the order
   suggestion no longer come out too low. Order quantities follow when lines are excluded or the number of boards changes.
 

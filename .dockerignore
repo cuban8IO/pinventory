@@ -5,6 +5,7 @@
 **/*.db-wal
 **/files/
 **/certs/
+**/keys/
 **/pinventory.settings.json
 .git/
 .github/
