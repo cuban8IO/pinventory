@@ -5,7 +5,9 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Pinventory.Data;
 
@@ -76,6 +78,10 @@ public static class AuthSetup
             .AddSignInManager()
             .AddDefaultTokenProviders();
 
+        // Abgleich des Sicherheitsstempels, der auf /account/refresh den Nachweis der Kontoseite kennt.
+        builder.Services.AddSingleton<StampRefresh>();
+        builder.Services.Replace(ServiceDescriptor.Scoped<ISecurityStampValidator, StampRefreshValidator>());
+
         builder.Services.AddAuthorizationBuilder()
             .AddPolicy(Roles.UserPolicy, policy =>
             {
@@ -115,11 +121,19 @@ public static class AuthSetup
             return Results.LocalRedirect("/account/login");
         }).AllowAnonymous();
 
-        // Nach Passwort- oder 2FA-Änderung: Anmelde-Cookie mit neuem Sicherheitsstempel ausstellen.
-        app.MapGet("/account/refresh", async (SignInManager<AppUser> signIn, UserManager<AppUser> users, ClaimsPrincipal principal,
-            string? returnUrl) =>
+        // Nach eigener Passwort- oder 2FA-Änderung: Anmelde-Cookie mit neuem Sicherheitsstempel ausstellen.
+        // Nur mit aktuellem Stempel oder dem Nachweis der Kontoseite – ein altes Cookie (z.B. nach einem
+        // Passwort-Reset durch den Admin) wird stattdessen abgemeldet.
+        app.MapGet(StampRefresh.Path, async (SignInManager<AppUser> signIn, UserManager<AppUser> users, StampRefresh refresh,
+            ClaimsPrincipal principal, string? returnUrl, [FromQuery(Name = StampRefresh.TokenParameter)] string? token) =>
         {
-            if (await users.GetUserAsync(principal) is { } user) await signIn.RefreshSignInAsync(user);
+            var user = await users.GetUserAsync(principal);
+            if (user is null || !refresh.MayRefresh(principal, user.Id, await users.GetSecurityStampAsync(user), token))
+            {
+                await signIn.SignOutAsync();
+                return Results.LocalRedirect("/account/login");
+            }
+            await signIn.RefreshSignInAsync(user);
             return Results.LocalRedirect(IsLocal(returnUrl) ? returnUrl! : "/account");
         }).RequireAuthorization(Roles.UserPolicy);
     }
