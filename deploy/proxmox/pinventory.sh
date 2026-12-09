@@ -279,8 +279,9 @@ install_app() {
 }
 
 finish() {
-  local ip
+  local ip code
   ip=$(pct exec "$CT_ID" -- hostname -I 2>/dev/null | awk '{print $1}')
+  code=$(pct exec "$CT_ID" -- cat /var/lib/pinventory/setup-code.txt 2>/dev/null | tr -d '[:space:]')
   rm -f "$LOG"
   echo
   echo -e "  ${GN}${APP} is ready!${CL}"
@@ -288,6 +289,9 @@ finish() {
   echo -e "  ${BOLD}Open${CL}        ${BL}http://${ip:-<container-ip>}:${APP_PORT}${CL}"
   echo -e "  ${BOLD}Update${CL}      ${BL}pct enter ${CT_ID}${CL}, then ${BL}update${CL}   \e[2m(development build: update --dev)${CL}"
   echo -e "  ${BOLD}Data${CL}        /var/lib/pinventory in container ${CT_ID}  \e[2m(database backup before every update)${CL}"
+  if [[ -n $code ]]; then
+    echo -e "  ${BOLD}Setup code${CL}  ${GN}${code}${CL}   \e[2m(needed to create the first account)${CL}"
+  fi
   echo
 }
 

@@ -91,6 +91,7 @@ using (var scope = app.Services.CreateScope())
     if (!await roles.RoleExistsAsync(Roles.Admin)) await roles.CreateAsync(new IdentityRole(Roles.Admin));
 }
 if (await AuthSetup.RunCommandAsync(app, args)) return;
+await AuthSetup.PrepareSetupCodeAsync(app);
 
 if (!app.Environment.IsDevelopment())
 {

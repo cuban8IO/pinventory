@@ -161,7 +161,14 @@ as Let's Encrypt), enable HTTPS on its own port and restart the app. Download th
 
 ## Users and sign-in
 
-- On the first start Pinventory asks you to **create the first account** – it becomes an administrator.
+- On the first start Pinventory asks you to **create the first account** – it becomes an administrator. To make sure
+  nobody else on the network gets there first, this needs a one-time **setup code**. The LXC installer shows it at the
+  end; otherwise it is in the log and in `setup-code.txt` in the data folder:
+
+  ```bash
+  pinventory setup-code                                             # LXC / Linux installer
+  docker logs pinventory 2>&1 | grep -i "setup code"                # Docker
+  ```
 - **Two-factor sign-in (2FA):** account menu (top right) → *Account & security* → *Set up*. Scan the QR code with an
   authenticator app (Aegis, 2FAS, Google or Microsoft Authenticator …) and keep the 10 recovery codes safe.
 - **Administrators** manage users under *Settings → Users* (add, reset password, reset 2FA, unlock, delete) and are the

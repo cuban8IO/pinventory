@@ -11,6 +11,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   a labelled button (also for packages without stock), quantities can be typed in directly (booked as a correction), and the
   master data is shown compactly with the form behind *Edit*. Short hints explain *Value* and *Attributes*.
 
+### Security
+
+- **First-run setup** needs a one-time setup code. Until now, whoever reached a new instance first became its
+  administrator – Docker and the LXC installer listen on all network interfaces. The code is written to the log and to
+  `setup-code.txt` in the data folder; the LXC installer shows it at the end, and `pinventory setup-code` (or
+  `Pinventory setup-code`) prints it again. Two simultaneous setup requests can no longer create two administrators.
+
 ### Fixed
 
 - Editing a variant no longer removes its locally stored datasheet and image.
