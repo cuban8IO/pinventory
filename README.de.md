@@ -139,7 +139,14 @@ herunterladen und auf dem Handy als vertrauenswürdig installieren.
 
 ## Benutzer und Anmeldung
 
-- Beim ersten Start fragt Pinventory nach dem **ersten Konto** – es wird Administrator.
+- Beim ersten Start fragt Pinventory nach dem **ersten Konto** – es wird Administrator. Damit niemand anderes im Netz
+  schneller ist, braucht es dafür einen einmaligen **Einrichtungscode**. Der LXC-Installer zeigt ihn am Ende an;
+  sonst steht er im Log und in `setup-code.txt` im Datenordner:
+
+  ```bash
+  pinventory setup-code                                             # LXC / Linux-Installer
+  docker logs pinventory 2>&1 | grep -i "setup code"                # Docker
+  ```
 - **Zwei-Faktor-Anmeldung (2FA):** Kontomenü oben rechts → *Konto & Sicherheit* → *Einrichten*. QR-Code mit einer
   Authenticator-App scannen (Aegis, 2FAS, Google oder Microsoft Authenticator …) und die 10 Wiederherstellungscodes
   sicher aufbewahren.

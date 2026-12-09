@@ -6,6 +6,7 @@
 @inject SignInManager<AppUser> SignIn
 @inject UserManager<AppUser> Users
 @inject NavigationManager Nav
+@inject SetupCode Code
 
 <PageTitle>@L("Einrichtung") · Pinventory</PageTitle>
 
@@ -24,8 +25,15 @@
 
 <EditForm Model="Input" method="post" OnSubmit="CreateAsync" FormName="setup" class="account-form">
     <label>
+        <span>@L("Einrichtungscode")</span>
+        <InputText @bind-Value="Input.Code" autocomplete="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx-xxxx" required autofocus />
+    </label>
+    <p class="account-hint">
+        @L("Der Code steht im Log von Pinventory und in der Datei {0} im Datenordner. Er schützt davor, dass jemand anderes im Netz das erste Konto anlegt.", SetupCode.FileName)
+    </p>
+    <label>
         <span>@L("Benutzername")</span>
-        <InputText @bind-Value="Input.UserName" autocomplete="username" required autofocus />
+        <InputText @bind-Value="Input.UserName" autocomplete="username" required />
     </label>
     <label>
         <span>@L("Passwort (mindestens 8 Zeichen)")</span>
@@ -58,31 +66,49 @@
         var (password, confirm) = (Input.Password, Input.Confirm);
         // Passwörter nie ins zurückgeschickte Formular schreiben.
         Input.Password = Input.Confirm = "";
-        if (await Users.Users.AnyAsync())
+
+        // Prüfen und Anlegen unter einer Sperre – zwei gleichzeitige Anfragen legten sonst zwei Admins an.
+        AppUser user;
+        await Code.CreateLock.WaitAsync();
+        try
         {
-            Nav.NavigateTo("account/login");
-            return;
+            if (await Users.Users.AnyAsync())
+            {
+                Nav.NavigateTo("account/login");
+                return;
+            }
+            if (!Code.Matches(Input.Code))
+            {
+                errors.Add(L("Der Einrichtungscode stimmt nicht."));
+                return;
+            }
+            if (password != confirm)
+            {
+                errors.Add(L("Die Passwörter stimmen nicht überein."));
+                return;
+            }
+            user = new AppUser { UserName = Input.UserName.Trim() };
+            var result = await Users.CreateAsync(user, password);
+            if (!result.Succeeded)
+            {
+                errors.AddRange(AccountHelper.Describe(result));
+                return;
+            }
+            await Users.AddToRoleAsync(user, Roles.Admin);
+            Code.Remove();
         }
-        if (password != confirm)
+        finally
         {
-            errors.Add(L("Die Passwörter stimmen nicht überein."));
-            return;
+            Code.CreateLock.Release();
         }
-        var user = new AppUser { UserName = Input.UserName.Trim() };
-        var result = await Users.CreateAsync(user, password);
-        if (!result.Succeeded)
-        {
-            errors.AddRange(AccountHelper.Describe(result));
-            return;
-        }
-        await Users.AddToRoleAsync(user, Roles.Admin);
         await SignIn.SignInAsync(user, isPersistent: true);
-        await AccountHelper.MarkLoginAsync(Users, user.UserName);
+        await AccountHelper.MarkLoginAsync(Users, user.UserName!);
         Nav.NavigateTo("/");
     }
 
     private sealed class SetupInput
     {
+        public string Code { get; set; } = "";
         public string UserName { get; set; } = "";
         public string Password { get; set; } = "";
         public string Confirm { get; set; } = "";

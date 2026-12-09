@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Components.Authorization;
 using Microsoft.AspNetCore.Components.Server;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Pinventory.Data;
 
@@ -24,6 +25,7 @@ public static class AuthSetup
     public static void AddPinventoryAuth(this WebApplicationBuilder builder, AppPaths paths)
     {
         var enabled = IsEnabled(builder.Configuration);
+        builder.Services.AddSingleton<SetupCode>();
 
         // Schlüssel für Anmelde-Cookies im Datenordner – sonst ist man nach jedem Container-Neustart abgemeldet.
         builder.Services.AddDataProtection()
@@ -131,6 +133,7 @@ public static class AuthSetup
     /// </summary>
     public static async Task<bool> RunCommandAsync(WebApplication app, string[] args)
     {
+        if (args.Length > 0 && args[0] == "setup-code") return await PrintSetupCodeAsync(app);
         if (args.Length == 0 || args[0] != "reset-password") return false;
         if (args.Length < 2)
         {
@@ -169,6 +172,40 @@ public static class AuthSetup
         Console.WriteLine($"New password for '{user.UserName}': {password}");
         if (args.Contains("--disable-2fa")) Console.WriteLine("Two-factor authentication has been turned off.");
         Console.WriteLine("Please change it after signing in (account menu: 'Account & security').");
+        return true;
+    }
+
+    /// <summary>
+    /// Beim Serverstart: Gibt es noch kein Konto, den Einrichtungscode ins Log schreiben; sonst einen übrig gebliebenen löschen.
+    /// </summary>
+    public static async Task PrepareSetupCodeAsync(WebApplication app)
+    {
+        using var scope = app.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        var setupCode = app.Services.GetRequiredService<SetupCode>();
+        if (await users.Users.AnyAsync())
+        {
+            setupCode.Remove();
+            return;
+        }
+        if (!IsEnabled(app.Configuration)) return;
+        app.Logger.LogWarning(
+            "No account exists yet. Open /account/setup to create the administrator and enter this setup code: {SetupCode} " +
+            "(also in {SetupCodeFile})", setupCode.GetOrCreate(), setupCode.FilePath);
+    }
+
+    /// <summary>Befehl <c>Pinventory setup-code</c>: zeigt den Einrichtungscode, solange es noch kein Konto gibt.</summary>
+    private static async Task<bool> PrintSetupCodeAsync(WebApplication app)
+    {
+        using var scope = app.Services.CreateScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        if (await users.Users.AnyAsync())
+        {
+            Console.Error.WriteLine("Setup is already done – sign in with an existing account (or use reset-password).");
+            Environment.ExitCode = 1;
+            return true;
+        }
+        Console.WriteLine($"Setup code: {app.Services.GetRequiredService<SetupCode>().GetOrCreate()}");
         return true;
     }
 

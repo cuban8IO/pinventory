@@ -700,6 +700,10 @@ public static partial class Loc
         ["Die Anmeldung ist abgeschaltet (Pinventory:Auth:Enabled=false)."] = "Sign-in is turned off (Pinventory:Auth:Enabled=false).",
         ["Die Anmeldung ist abgeschaltet (Pinventory:Auth:Enabled=false). Jeder im Netz kann die App ohne Konto nutzen."] = "Sign-in is turned off (Pinventory:Auth:Enabled=false). Anyone on the network can use the app without an account.",
         ["Die Passwörter stimmen nicht überein."] = "The passwords do not match.",
+        ["Einrichtungscode"] = "Setup code",
+        ["Der Einrichtungscode stimmt nicht."] = "The setup code is not correct.",
+        ["Der Code steht im Log von Pinventory und in der Datei {0} im Datenordner. Er schützt davor, dass jemand anderes im Netz das erste Konto anlegt."] =
+            "The code is in the Pinventory log and in the file {0} in the data folder. It keeps anyone else on the network from creating the first account.",
         ["Diesem Gerät 30 Tage vertrauen"] = "Trust this device for 30 days",
         ["Diesen Benutzernamen gibt es schon."] = "This username already exists.",
         ["Dieser Wiederherstellungscode ist ungültig oder wurde schon benutzt."] = "This recovery code is invalid or has already been used.",

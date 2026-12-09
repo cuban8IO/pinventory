@@ -270,6 +270,10 @@ summary() {
   echo -e "  ${BOLD}Data${CL}      ${DATA_DIR}"
   echo -e "  ${BOLD}Config${CL}    ${ENV_FILE}"
   echo -e "  ${BOLD}Logs${CL}      ${BL}pinventory logs${CL}"
+  if [[ -s "${DATA_DIR}/setup-code.txt" ]]; then
+    echo
+    echo -e "  ${BOLD}Setup code${CL} ${GN}$(cat "${DATA_DIR}/setup-code.txt")${CL}   ${DIM}(needed to create the first account)${CL}"
+  fi
   echo
 }
 
@@ -382,6 +386,16 @@ cmd_reset_password() {
     "${APP_DIR}/Pinventory" reset-password "$user" ${disable2fa:+--disable-2fa}
 }
 
+# Setup code for the first account – exists only until that account has been created.
+cmd_setup_code() {
+  need_root
+  if [[ -s "${DATA_DIR}/setup-code.txt" ]]; then
+    cat "${DATA_DIR}/setup-code.txt"
+  else
+    die "No setup code – the first account already exists (or Pinventory has not started yet)."
+  fi
+}
+
 cmd_uninstall() {
   local purge=$1
   need_root
@@ -415,6 +429,7 @@ Commands:
   version                      Show the installed version
   reset-password <user> [--disable-2fa]
                                Set a new random password (e.g. when locked out)
+  setup-code                   Show the code needed to create the first account
   uninstall [--purge]          Remove Pinventory (--purge also deletes all data)
 EOF
 }
@@ -447,6 +462,7 @@ main() {
     version) installed_version ;;
     uninstall) cmd_uninstall "$purge" ;;
     reset-password) cmd_reset_password "$target_user" "$disable2fa" ;;
+    setup-code) cmd_setup_code ;;
     help | -h | --help) usage ;;
     *) usage; die "Unknown command: $command" ;;
   esac
