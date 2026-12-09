@@ -142,6 +142,32 @@ public static class Inventory
         await db.SaveChangesAsync();
         return moved;
     }
+
+    /// <summary>
+    /// Vor dem Löschen von Lagerorten: Deren Bestände wandern je Ausführung in einen einzigen Eintrag "ohne Lagerort".
+    /// Sonst entstünden beim Löschen mehrere solcher Einträge für dieselbe Ausführung (die Datenbank setzt den
+    /// Lagerort nur auf leer), und Buchungen träfen dann einen beliebigen davon.
+    /// </summary>
+    public static async Task UnassignLocationsAsync(PinventoryDbContext db, IReadOnlyCollection<int> locationIds)
+    {
+        var affected = await db.StockItems
+            .Where(s => s.StorageLocationId != null && locationIds.Contains(s.StorageLocationId.Value)).ToListAsync();
+        if (affected.Count == 0) return;
+        var variantIds = affected.Select(s => s.PartVariantId).Distinct().ToList();
+        var unassigned = await db.StockItems
+            .Where(s => s.StorageLocationId == null && variantIds.Contains(s.PartVariantId)).ToListAsync();
+
+        foreach (var group in affected.Concat(unassigned).GroupBy(s => s.PartVariantId))
+        {
+            var entries = group.OrderBy(s => s.StorageLocationId is null ? 0 : 1).ThenBy(s => s.Id).ToList();
+            var keep = entries[0];
+            keep.Quantity = entries.Sum(s => s.Quantity);
+            keep.StorageLocationId = null;
+            db.StockItems.RemoveRange(entries.Skip(1));
+        }
+        await db.SaveChangesAsync();
+    }
+
     /// <summary>Setzt "zuletzt geändert" am Bauteil – z.B. nach Bestandsänderungen.</summary>
     public static Task TouchPartOfVariantAsync(PinventoryDbContext db, int variantId) =>
         db.Parts.Where(p => p.Variants.Any(v => v.Id == variantId))

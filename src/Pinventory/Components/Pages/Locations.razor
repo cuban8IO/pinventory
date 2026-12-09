@@ -367,10 +367,16 @@ else
         if (confirmed != true) return;
 
         await using var db = await DbFactory.CreateDbContextAsync();
-        // Von unten nach oben löschen (Unterorte sind per Restrict geschützt).
-        var ordered = Lager.Entries(nodes).Where(e => subtree.Contains(e.Node.Id)).OrderByDescending(e => e.Depth).Select(e => e.Node.Id).ToList();
-        foreach (var id in ordered)
-            await db.StorageLocations.Where(l => l.Id == id).ExecuteDeleteAsync();
+        await using (var tx = await db.Database.BeginTransactionAsync())
+        {
+            // Bestände je Ausführung in einem Eintrag "ohne Lagerort" zusammenführen, dann die Orte löschen.
+            await Inventory.UnassignLocationsAsync(db, subtree.ToList());
+            // Von unten nach oben löschen (Unterorte sind per Restrict geschützt).
+            var ordered = Lager.Entries(nodes).Where(e => subtree.Contains(e.Node.Id)).OrderByDescending(e => e.Depth).Select(e => e.Node.Id).ToList();
+            foreach (var id in ordered)
+                await db.StorageLocations.Where(l => l.Id == id).ExecuteDeleteAsync();
+            await tx.CommitAsync();
+        }
         await LoadAsync();
         Snackbar.Add(L("\"{0}\" gelöscht.", node.Name), Severity.Info);
     }
