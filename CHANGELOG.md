@@ -17,6 +17,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   administrator – Docker and the LXC installer listen on all network interfaces. The code is written to the log and to
   `setup-code.txt` in the data folder; the LXC installer shows it at the end, and `pinventory setup-code` (or
   `Pinventory setup-code`) prints it again. Two simultaneous setup requests can no longer create two administrators.
+- **Sign-in after a password reset:** an old sign-in cookie can no longer renew itself via `/account/refresh` after the
+  password was reset or changed elsewhere – it is signed out instead. Renewing now needs a short-lived, signed proof that
+  only the account page issues after your own password or 2FA change. As a side effect, changing your own password no
+  longer signs you out when the page had been open for more than 30 minutes.
 
 ### Fixed
 

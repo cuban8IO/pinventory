@@ -7,6 +7,7 @@
 @inject ISnackbar Snackbar
 @inject IDialogService Dialogs
 @inject IConfiguration Config
+@inject StampRefresh Refresh
 
 <PageTitle>@L("Konto & Sicherheit") · Pinventory</PageTitle>
 
@@ -157,7 +158,7 @@ else
             return;
         }
         // Neues Anmelde-Cookie ausstellen, sonst endet die Sitzung beim nächsten Abgleich.
-        Nav.NavigateTo("account/refresh?returnUrl=%2Faccount%3Fchanged%3Dpassword", forceLoad: true);
+        await ReloadSignInAsync("/account?changed=password");
     }
 
     private async Task StartSetupAsync()
@@ -198,11 +199,11 @@ else
         await JS.InvokeVoidAsync("pinventory.download", "pinventory-recovery-codes.txt", text, "text/plain;charset=utf-8");
     }
 
-    private void FinishAsync()
+    private async Task FinishAsync()
     {
         recoveryCodes = null;
         // Sicherheitsstempel hat sich geändert – Anmelde-Cookie erneuern.
-        Nav.NavigateTo("account/refresh?returnUrl=%2Faccount", forceLoad: true);
+        await ReloadSignInAsync("/account");
     }
 
     private async Task DisableAsync()
@@ -213,7 +214,18 @@ else
         if (ok != true) return;
         await Users.SetTwoFactorEnabledAsync(user, false);
         await Users.ResetAuthenticatorKeyAsync(user);
-        Nav.NavigateTo("account/refresh?returnUrl=%2Faccount", forceLoad: true);
+        await ReloadSignInAsync("/account");
+    }
+
+    /// <summary>
+    /// Der Sicherheitsstempel hat sich geändert: Seite neu laden und dabei das Anmelde-Cookie erneuern.
+    /// Der signierte Nachweis zeigt dem Server, dass die Änderung aus dieser Sitzung kam.
+    /// </summary>
+    private async Task ReloadSignInAsync(string returnUrl)
+    {
+        if (user is null) return;
+        var state = await AuthState.GetAuthenticationStateAsync();
+        Nav.NavigateTo(Refresh.CreateUrl(state.User, user.Id, (await Users.GetSecurityStampAsync(user))!, returnUrl), forceLoad: true);
     }
 
     [Inject] private IJSRuntime JS { get; set; } = default!;
