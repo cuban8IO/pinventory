@@ -260,10 +260,16 @@
     private async Task LoadFileAsync(IBrowserFile? file)
     {
         if (file is null) return;
-        await using var stream = file.OpenReadStream(maxAllowedSize: 5 * 1024 * 1024);
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer);
-        var bytes = buffer.ToArray();
+        byte[] bytes;
+        try
+        {
+            bytes = await Uploads.ReadBytesAsync(file, 5 * Uploads.MB);
+        }
+        catch (UploadException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+            return;
+        }
         // KiCad und JLCPCB schreiben UTF-8; ältere Excel-Exporte Windows-1252.
         string content;
         try

@@ -511,6 +511,8 @@ public static partial class Loc
         ["\"{0}\" gibt es auf dieser Ebene schon."] = "\"{0}\" already exists on this level.",
         ["\"{0}\" hat bereits {1} Wert(e). Beim Typwechsel bleiben sie als Text erhalten, "] = "\"{0}\" already has {1} value(s). They are kept as text when the type changes, ",
         ["\"{0}\" hat noch Unterebenen. Bitte diese zuerst löschen oder verschieben."] = "\"{0}\" still has sub-levels. Please delete or move them first.",
+        ["\"{0}\" ist zu groß ({1}) – höchstens {2} sind erlaubt."] = "\"{0}\" is too large ({1}) – at most {2} is allowed.",
+        ["\"{0}\" konnte nicht gelesen werden. Bitte erneut versuchen."] = "\"{0}\" could not be read. Please try again.",
         ["\"{0}\" löschen?"] = "Delete \"{0}\"?",
         ["\"{0}\" löschen? Die Werte bei {1} Bauteil(en) gehen dabei verloren."] = "Delete \"{0}\"? The values of {1} part(s) will be lost.",
         ["\"{0}\" löschen? {1} Bauteil(e) sind hier zugeordnet und verlieren die Zuordnung."] = "Delete \"{0}\"? {1} part(s) are assigned here and will lose the assignment.",

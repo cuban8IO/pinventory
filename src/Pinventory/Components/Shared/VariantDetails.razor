@@ -188,11 +188,17 @@ else if (string.IsNullOrEmpty(Item.MouserPartNumber))
             Snackbar.Add(L("Bitte eine PDF-Datei wählen."), Severity.Warning);
             return;
         }
-        await using var stream = file.OpenReadStream(maxAllowedSize: 25 * 1024 * 1024);
-        using var buffer = new MemoryStream();
-        await stream.CopyToAsync(buffer);
-        buffer.Position = 0;
-        var path = await Files.SaveAsync(Item.Id, "datenblatt.pdf", buffer);
+        string path;
+        try
+        {
+            using var buffer = await Uploads.ReadAsync(file, 25 * Uploads.MB);
+            path = await Files.SaveAsync(Item.Id, "datenblatt.pdf", buffer);
+        }
+        catch (UploadException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+            return;
+        }
 
         await using var db = await DbFactory.CreateDbContextAsync();
         await db.PartVariants.Where(v => v.Id == Item.Id).ExecuteUpdateAsync(s => s.SetProperty(v => v.DatasheetFile, path));

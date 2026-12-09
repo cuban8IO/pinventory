@@ -258,11 +258,13 @@
         List<string> codes;
         try
         {
-            await using var stream = e.File.OpenReadStream(maxAllowedSize: 25 * 1024 * 1024);
-            using var buffer = new MemoryStream();
-            await stream.CopyToAsync(buffer);
-            buffer.Position = 0;
+            using var buffer = await Uploads.ReadAsync(e.File, 25 * Uploads.MB);
             codes = await Task.Run(() => Decoder.Decode(buffer));
+        }
+        catch (UploadException ex)
+        {
+            Snackbar.Add(ex.Message, Severity.Warning);
+            return;
         }
         finally
         {
