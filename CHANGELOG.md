@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Uploads that are too large** (BOM, scan photo, datasheet, certificate) show a message with the allowed size instead of
+  breaking the connection to the page. The size is checked before the file is transferred.
 - **Deleting a location** with stock no longer leaves several "without location" entries for the same part. The stock is
   now combined into one entry per part; duplicates left by earlier versions are merged once when updating.
 - Editing a variant no longer removes its locally stored datasheet and image.
