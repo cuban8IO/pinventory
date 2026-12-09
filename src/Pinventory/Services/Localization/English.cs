@@ -781,6 +781,9 @@ public static partial class Loc
         ["Kein Code erkannt – näher heran, scharf stellen und für gutes Licht sorgen."] = "No code found – move closer, focus and make sure there is good light.",
         ["Keine Kamera gefunden – Foto oder Handscanner verwenden."] = "No camera found – use a photo or a handheld scanner.",
         ["Keine Teilenummer im Code gefunden."] = "No part number found in the code.",
+        ["Mouser kennt keine genau passende Teilenummer."] = "Mouser has no exactly matching part number.",
+        ["Mouser kennt keine genau passende Teilenummer – das Bauteil wird nur mit der Teilenummer vom Etikett angelegt."] =
+            "Mouser has no exactly matching part number – the part is created with the part number from the label only.",
         ["Lagerort: {0}"] = "Location: {0}",
         ["Live-Kamera"] = "Live camera",
         ["Live-Kamera braucht HTTPS (Einstellungen → HTTPS & Zertifikat) – Fotos funktionieren auch so."] = "The live camera needs HTTPS (Settings → HTTPS & certificate) – photos work without it.",
