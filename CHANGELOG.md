@@ -24,6 +24,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Deleting a location** with stock no longer leaves several "without location" entries for the same part. The stock is
+  now combined into one entry per part; duplicates left by earlier versions are merged once when updating.
 - Editing a variant no longer removes its locally stored datasheet and image.
 - **Projects:** stock is shared between bill-of-materials lines that use the same part instead of being counted for each
   line – availability, missing-parts CSV, picking and consumption booking are now consistent.
