@@ -48,19 +48,33 @@ public sealed class ScanService(IDbContextFactory<PinventoryDbContext> dbFactory
             if (found is not null) return new ScanMatch { Label = label, Variant = found };
         }
 
-        // 2. Unbekannt: bei Mouser nachschlagen und ein neues Bauteil vorschlagen.
+        // 2. Unbekannt: bei Mouser nachschlagen und ein neues Bauteil vorschlagen. Übernommen wird nur ein Treffer,
+        //    dessen Mouser-Nr. oder Hersteller-Teilenummer genau zum Etikett passt – ein ähnlicher Suchtreffer
+        //    (z.B. für ein LCSC-Teil, das Mouser nicht führt) würde sonst als fremdes Bauteil angelegt.
         MouserPart? hit = null;
         string? error = null;
-        if (mouser.IsConfigured && label.SearchTerm is { Length: > 1 } term)
+        var searched = false;
+        if (mouser.IsConfigured && label.SearchTerm is { Length: > 1 })
         {
-            if (label.MouserPartNumber is not null) hit = await mouser.GetByPartNumberAsync(label.MouserPartNumber, ct: ct);
-            if (hit is null)
+            var text = label.Source == LabelSource.Text ? label.Raw : null;
+            var mouserNos = Keys(label.MouserPartNumber, text);
+            var mpns = Keys(label.PartNumber, text);
+            bool SameMouserNo(MouserPart p) => Key(p.MouserPartNumber) is { } k && mouserNos.Contains(k);
+            bool SameMpn(MouserPart p) => Key(p.ManufacturerPartNumber) is { } k && mpns.Contains(k);
+
+            searched = true;
+            if (label.MouserPartNumber is not null)
+            {
+                // Liefert bei unbekannter Nummer auch einen beliebigen Treffer – daher nachprüfen.
+                var byNumber = await mouser.GetByPartNumberAsync(label.MouserPartNumber, ct: ct);
+                if (byNumber is not null && (SameMouserNo(byNumber) || SameMpn(byNumber))) hit = byNumber;
+            }
+            // Nach der Hersteller-Teilenummer suchen; die Mouser-Nr. wurde oben schon genau abgefragt.
+            if (hit is null && (label.PartNumber ?? label.SearchTerm) is { Length: > 1 } term)
             {
                 var result = await mouser.SearchAsync(term, 10, ct);
                 error = result.Error;
-                hit = result.Parts.FirstOrDefault(p => Key(p.ManufacturerPartNumber) == Key(term))
-                      ?? result.Parts.FirstOrDefault(p => Key(p.MouserPartNumber) == Key(term))
-                      ?? (label.Source == LabelSource.Text ? null : result.Parts.FirstOrDefault());
+                hit = result.Parts.FirstOrDefault(SameMouserNo) ?? result.Parts.FirstOrDefault(SameMpn);
             }
         }
 
@@ -69,7 +83,13 @@ public sealed class ScanService(IDbContextFactory<PinventoryDbContext> dbFactory
             {
                 Label = label,
                 Name = label.PartNumber,
-                Error = error ?? (label.PartNumber is null ? L("Keine Teilenummer im Code gefunden.") : null),
+                Error = error ?? (label.PartNumber, searched) switch
+                {
+                    (null, false) => L("Keine Teilenummer im Code gefunden."),
+                    (null, true) => L("Mouser kennt keine genau passende Teilenummer."),
+                    (_, true) => L("Mouser kennt keine genau passende Teilenummer – das Bauteil wird nur mit der Teilenummer vom Etikett angelegt."),
+                    _ => null,
+                },
             };
 
         var parts = await Inventory.LoadPartsWithVariantsAsync(db);
@@ -180,4 +200,6 @@ public sealed class ScanService(IDbContextFactory<PinventoryDbContext> dbFactory
     /// <summary>Vergleichsschlüssel für Teilenummern: ohne Leerzeichen, Groß/klein egal.</summary>
     private static string? Key(string? s) =>
         string.IsNullOrWhiteSpace(s) ? null : s.Replace(" ", "").Trim().ToUpperInvariant();
+
+    private static HashSet<string> Keys(params string?[] values) => values.Select(Key).OfType<string>().ToHashSet();
 }

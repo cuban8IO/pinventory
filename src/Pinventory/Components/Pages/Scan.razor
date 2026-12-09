@@ -127,7 +127,7 @@
                     <MudNumericField T="int" @bind-Value="quantity" Label="@L("Menge")" Min="1" Variant="Variant.Outlined" Margin="Margin.Dense"
                                      Style="max-width: 9rem" />
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Bolt" OnClick="StockInAsync"
-                               Disabled="@(!pending.IsKnown && !pending.CanCreate || quantity < 1)">
+                               Disabled="@(stocking || !pending.IsKnown && !pending.CanCreate || quantity < 1)">
                         @(pending.IsKnown ? L("Einlagern") : L("Anlegen & einlagern"))
                     </MudButton>
                     <MudButton Variant="Variant.Text" OnClick="Discard">@L("Verwerfen")</MudButton>
@@ -189,6 +189,7 @@
     private int? locationId;
     private string? manual;
     private bool busy;
+    private bool stocking;
     private string busyText = "";
     private ScanMatch? pending;
     private int quantity = 1;
@@ -333,20 +334,24 @@
 
     private async Task StockInAsync()
     {
-        if (pending is null) return;
+        // Eigene Sperre statt "busy": ein Scan während des Einlagerns setzt "busy" zurück, ein Doppelklick
+        // würde sonst dieselbe Menge zweimal buchen bzw. das Bauteil zweimal anlegen.
+        if (pending is not { } match || stocking) return;
+        stocking = true;
         busy = true;
         busyText = L("Wird eingelagert …");
         StateHasChanged();
         try
         {
-            var result = await Scanner.StockInAsync(pending, quantity, locationId);
+            var result = await Scanner.StockInAsync(match, quantity, locationId);
             log.Insert(0, new LogEntry(result.PartId, result.VariantId, result.StockId, result.Title, result.Package, result.Quantity, locationId,
                 result.Created));
             Snackbar.Add(result.Created
                     ? L("„{0}“ angelegt und {1} Stück eingelagert.", result.Title, result.Quantity)
                     : L("{0} Stück „{1}“ eingelagert – Bestand jetzt {2}.", result.Quantity, result.Title, result.Total),
                 Severity.Success);
-            pending = null;
+            // Nur verwerfen, wenn inzwischen kein neues Etikett gescannt wurde.
+            if (ReferenceEquals(pending, match)) pending = null;
             if (result.Created)
             {
                 await using var db = await DbFactory.CreateDbContextAsync();
@@ -355,6 +360,7 @@
         }
         finally
         {
+            stocking = false;
             busy = false;
         }
     }
@@ -363,9 +369,19 @@
 
     private async Task UndoAsync(LogEntry entry)
     {
-        await using var db = await DbFactory.CreateDbContextAsync();
-        await Inventory.AddStockAsync(db, entry.VariantId, entry.LocationId, -entry.Quantity, MovementType.Korrektur, L("Scan rückgängig"));
+        // Vor dem Buchen sperren, damit ein Doppelklick den Bestand nicht zweimal verringert.
+        if (entry.Undone) return;
         entry.Undone = true;
+        try
+        {
+            await using var db = await DbFactory.CreateDbContextAsync();
+            await Inventory.AddStockAsync(db, entry.VariantId, entry.LocationId, -entry.Quantity, MovementType.Korrektur, L("Scan rückgängig"));
+        }
+        catch
+        {
+            entry.Undone = false;
+            throw;
+        }
         Snackbar.Add(L("Bestand von \"{0}\" um {1} verringert.", entry.Title, entry.Quantity), Severity.Info);
     }
 
@@ -392,6 +408,8 @@
 
     public async ValueTask DisposeAsync()
     {
+        // Beim Vorrendern gibt es noch kein JavaScript (OnAfterRenderAsync lief nie) – nichts zu stoppen.
+        if (self is null) return;
         try
         {
             await JS.InvokeVoidAsync("pinventory.scanner.stop");
