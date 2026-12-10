@@ -28,6 +28,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **User management:** removing admin rights or deleting a user checks the number of administrators freshly in the
+  database, one change at a time. Before it used the list from when the page was opened, so two admins (or two
+  windows) could remove each other's rights and leave no administrator. All actions on the page now work on fresh data
+  and show an error instead of silently doing nothing when a change fails. In English, the role of a normal account now
+  reads "User" instead of "Users".
 - **Mouser product images:** a download that returns a web page instead of an image or PDF is now logged instead of
   being dropped silently. Mouser's image server answers automated requests with a bot-protection page, so no local copy
   of the image is saved; the part page keeps showing the image directly from Mouser. Documented in the README.

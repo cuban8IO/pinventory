@@ -507,6 +507,7 @@ public static partial class Loc
         ["\"{0}\" gab es in dieser Bauform schon – Bestand erhöht."] = "\"{0}\" already existed in this package – stock increased.",
         ["\"{0}\" gab es in dieser Bauform schon – Bestand jetzt {1}."] = "\"{0}\" already existed in this package – stock now {1}.",
         ["\"{0}\" gelöscht."] = "\"{0}\" deleted.",
+        ["\"{0}\" gibt es nicht mehr."] = "\"{0}\" no longer exists.",
         ["\"{0}\" gespeichert."] = "\"{0}\" saved.",
         ["\"{0}\" gibt es auf dieser Ebene schon."] = "\"{0}\" already exists on this level.",
         ["\"{0}\" hat bereits {1} Wert(e). Beim Typwechsel bleiben sie als Text erhalten, "] = "\"{0}\" already has {1} value(s). They are kept as text when the type changes, ",
