@@ -28,6 +28,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Mouser product images:** a download that returns a web page instead of an image or PDF is now logged instead of
+  being dropped silently. Mouser's image server answers automated requests with a bot-protection page, so no local copy
+  of the image is saved; the part page keeps showing the image directly from Mouser. Documented in the README.
 - **Downloads of datasheets and images** stop at 25 MB while reading instead of loading the whole response into memory
   first, and give up after 60 seconds in total – a server sending endless or very slow data can no longer tie them up.
 - **Scan photos** are no longer decoded at full resolution first. JPEGs are scaled down while decoding, so a 50 MP photo

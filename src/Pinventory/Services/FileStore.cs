@@ -47,7 +47,12 @@ public class FileStore(AppPaths paths, HttpClient http, ILogger<FileStore> logge
             if (buffer.Length == 0) return null;
             // Am Inhalt prüfen – Bot-Schutzseiten kommen gern als HTML mit Bild-Endung zurück.
             var kind = Sniff(buffer);
-            if (pdfOnly ? kind != ".pdf" : kind is null or ".pdf") return null;
+            if (pdfOnly ? kind != ".pdf" : kind is null or ".pdf")
+            {
+                logger.LogInformation("Download {Url} verworfen: {Expected} erwartet, Server lieferte {ContentType}",
+                    uri.Host, pdfOnly ? "PDF" : "Bild", response.Content.Headers.ContentType?.MediaType ?? kind ?? "unbekannten Inhalt");
+                return null;
+            }
 
             buffer.Position = 0;
             return await SaveAsync(variantId, baseName + kind, buffer, ct);

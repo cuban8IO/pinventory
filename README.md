@@ -34,7 +34,10 @@
   and a mobile **box page** – scan a label with your phone and see what's inside.
 - **Mouser integration** – type a part number, press `F2`: category, value, attributes (e.g. 10 kΩ, 1 %, 0.125 W, thick
   film), package, manufacturer, datasheet, price breaks, stock, lead time, lifecycle and more are filled in.
-  **Price history** and a nightly refresh included.
+  **Price history** and a nightly refresh included. Datasheets and product images are copied into the data folder;
+  Mouser's image server often answers automated requests with a bot-protection page instead of the picture, so the
+  image is then shown straight from Mouser by your browser (the log says `… verworfen: Bild erwartet, Server lieferte
+  text/html`).
 - **Scan bag labels** – the DataMatrix/QR codes on Mouser, DigiKey and LCSC bags (handheld scanner, phone camera or a
   photo): the part is recognised or created with Mouser data and stocked with the quantity from the label.
 - **Projects** with a bill of materials, availability check, cost estimate, **picking** into a project location,
