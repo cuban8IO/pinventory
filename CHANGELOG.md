@@ -24,6 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Scan photos** are no longer decoded at full resolution first. JPEGs are scaled down while decoding, so a 50 MP photo
+  needs about 60 MB instead of 250 MB (200 MP: 66 MB instead of over 800 MB). Images that would still exceed 40 MP –
+  for example a small PNG that unpacks to gigabytes – are rejected with a message, and at most two photos are read at
+  the same time.
 - **Live camera with *Stock known parts right away*** no longer books the same bag again every few seconds while its
   label stays in view. A label counts as new only after it has been out of view for about two seconds; scanning the same
   label again right after it was stocked (double read, camera restarted) asks for confirmation instead of booking it
