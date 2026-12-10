@@ -54,6 +54,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   breaking the connection to the page. The size is checked before the file is transferred.
 - **Deleting a location** with stock no longer leaves several "without location" entries for the same part. The stock is
   now combined into one entry per part; duplicates left by earlier versions are merged once when updating.
+- **Language switch:** `/culture` with a return address like `//host`, `/\host` or one containing control characters
+  now goes to the start page instead of failing with error 500. The sign-in pages use the same, now stricter check.
 - Editing a variant no longer removes its locally stored datasheet and image.
 - **Projects:** stock is shared between bill-of-materials lines that use the same part instead of being counted for each
   line – availability, missing-parts CSV, picking and consumption booking are now consistent.
