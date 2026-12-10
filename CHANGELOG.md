@@ -70,6 +70,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   would be booked twice on the next attempt.
 - **BOM import:** stock is shared between lines that use the same part, so the preview, the Mouser search and the order
   suggestion no longer come out too low. Order quantities follow when lines are excluded or the number of boards changes.
+- **BOM import:** files that are not UTF-8 are read as Windows-1252 instead of Latin1, so `€`, `„ “` and `–` from older
+  Excel exports come out right; UTF-16 files (Excel "Unicode text") are recognised. A `"` inside a value
+  (`Header 0.1" 1x04`) no longer swallows the following lines, files with old Mac line endings (`\r` only) no longer end
+  up as a single row, spaces before a quoted value are ignored, and Excel's `sep=;` first line is understood. The
+  "… available" label of fully stocked lines is translated.
 - **Scan labels:** a fast double-click on *Stock in* no longer books the quantity twice or creates the part twice, and
   *Undo* can no longer reduce the stock twice.
 - **Scan labels:** Mouser data is only used when the Mouser number or the manufacturer part number matches the label

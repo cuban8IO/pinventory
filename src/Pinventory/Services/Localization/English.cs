@@ -631,6 +631,7 @@ public static partial class Loc
         ["{0} Zeile"] = "{0} row",
         ["{0} Zeilen"] = "{0} rows",
         ["{0} da · fehlen {1}"] = "{0} available · {1} missing",
+        ["{0} da"] = "{0} available",
         ["{0} direkt, {1} inkl. Unterebenen"] = "{0} directly, {1} incl. sub-levels",
         ["{0} fehlen"] = "{0} missing",
         ["{0} im Lager"] = "{0} in stock",
