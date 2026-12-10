@@ -103,11 +103,36 @@ public static partial class BomImport
 
     // ---------- CSV lesen ----------
 
+    /// <summary>
+    /// Text der hochgeladenen Datei: UTF-8 (KiCad, JLCPCB), UTF-16 mit BOM (Excel „Unicode-Text“), sonst Windows-1252
+    /// (ältere Excel-Exporte) – nicht Latin1, sonst werden „ “ € – zu Steuerzeichen.
+    /// </summary>
+    public static string Decode(byte[] bytes)
+    {
+        if (bytes is [0xFF, 0xFE, ..]) return Encoding.Unicode.GetString(bytes, 2, bytes.Length - 2);
+        if (bytes is [0xFE, 0xFF, ..]) return Encoding.BigEndianUnicode.GetString(bytes, 2, bytes.Length - 2);
+        try
+        {
+            return new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
+        }
+        catch (DecoderFallbackException)
+        {
+            return CodePagesEncodingProvider.Instance.GetEncoding(1252)!.GetString(bytes);
+        }
+    }
+
     public static BomTable Parse(string content)
     {
         content = content.TrimStart('﻿');
-        var firstLine = content.Split('\n').FirstOrDefault(l => l.Trim().Length > 0) ?? "";
-        var delimiter = new[] { ',', ';', '\t' }.OrderByDescending(d => CountOutsideQuotes(firstLine, d)).First();
+        var firstLine = content.Split('\n', '\r').FirstOrDefault(l => l.Trim().Length > 0) ?? "";
+        char delimiter;
+        if (firstLine.Trim() is ['s' or 'S', 'e' or 'E', 'p' or 'P', '=', var sep])
+        {
+            // Excel-Kennung "sep=;" in der ersten Zeile: Trennzeichen übernehmen, Zeile überspringen.
+            delimiter = sep;
+            content = content[(content.IndexOf(firstLine, StringComparison.Ordinal) + firstLine.Length)..];
+        }
+        else delimiter = new[] { ',', ';', '\t' }.OrderByDescending(d => CountOutsideQuotes(firstLine, d)).First();
         var records = ReadCsv(content, delimiter).Where(r => r.Any(c => !string.IsNullOrWhiteSpace(c))).ToList();
         if (records.Count == 0) return new BomTable();
 
@@ -127,23 +152,19 @@ public static partial class BomImport
 
     private static string Key(string header) => new(header.ToLowerInvariant().Where(char.IsLetterOrDigit).ToArray());
 
-    private static int CountOutsideQuotes(string line, char delimiter)
-    {
-        var count = 0;
-        var quoted = false;
-        foreach (var c in line)
-        {
-            if (c == '"') quoted = !quoted;
-            else if (c == delimiter && !quoted) count++;
-        }
-        return count;
-    }
+    private static int CountOutsideQuotes(string line, char delimiter) =>
+        ReadCsv(line, delimiter).FirstOrDefault() is { } fields ? fields.Length - 1 : 0;
 
-    private static IEnumerable<string[]> ReadCsv(string content, char delimiter)
+    /// <summary>
+    /// CSV nach RFC 4180: Anführungszeichen leiten nur am Feldanfang ein Feld in Anführungszeichen ein – ein <c>"</c> mitten
+    /// im Wert (<c>Header 0.1" 1x04</c>) bleibt ein Zeichen. Zeilenenden: <c>\r\n</c>, <c>\n</c> und <c>\r</c> allein.
+    /// </summary>
+    internal static IEnumerable<string[]> ReadCsv(string content, char delimiter)
     {
         var fields = new List<string>();
         var field = new StringBuilder();
         var quoted = false;
+        var fieldStart = true;
         for (var i = 0; i < content.Length; i++)
         {
             var c = content[i];
@@ -152,21 +173,38 @@ public static partial class BomImport
                 if (c == '"' && i + 1 < content.Length && content[i + 1] == '"') { field.Append('"'); i++; }
                 else if (c == '"') quoted = false;
                 else field.Append(c);
+                continue;
             }
-            else if (c == '"') quoted = true;
-            else if (c == delimiter) { fields.Add(field.ToString()); field.Clear(); }
-            else if (c == '\n')
+            if (c == '"' && fieldStart)
             {
-                fields.Add(field.ToString().TrimEnd('\r'));
+                field.Clear(); // Leerzeichen vor dem Anführungszeichen (", "a"") gehören nicht zum Wert
+                quoted = true;
+                fieldStart = false;
+            }
+            else if (c == delimiter)
+            {
+                fields.Add(field.ToString());
                 field.Clear();
+                fieldStart = true;
+            }
+            else if (c is '\n' or '\r')
+            {
+                if (c == '\r' && i + 1 < content.Length && content[i + 1] == '\n') i++;
+                fields.Add(field.ToString());
+                field.Clear();
+                fieldStart = true;
                 yield return fields.ToArray();
                 fields.Clear();
             }
-            else field.Append(c);
+            else
+            {
+                field.Append(c);
+                if (c is not (' ' or '\t')) fieldStart = false;
+            }
         }
         if (field.Length > 0 || fields.Count > 0)
         {
-            fields.Add(field.ToString().TrimEnd('\r'));
+            fields.Add(field.ToString());
             yield return fields.ToArray();
         }
     }

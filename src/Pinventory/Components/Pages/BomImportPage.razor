@@ -1,7 +1,6 @@
 @page "/projects/{ProjectId:int}/bom"
 @page "/bom"
 @implements IDisposable
-@using System.Text
 @inject IDbContextFactory<PinventoryDbContext> DbFactory
 @inject MouserClient Mouser
 @inject ISnackbar Snackbar
@@ -143,7 +142,7 @@
                         @if (line.PartId is not null)
                         {
                             <MudChip T="string" Size="Size.Small" Color="@(missing == 0 ? Color.Success : available > 0 ? Color.Warning : Color.Error)" Class="ma-0">
-                                @(missing == 0 ? $"{available} da" : L("{0} da · fehlen {1}", available, missing))
+                                @(missing == 0 ? L("{0} da", available) : L("{0} da · fehlen {1}", available, missing))
                             </MudChip>
                             <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">@line.MatchInfo</MudText>
                         }
@@ -270,18 +269,7 @@
             Snackbar.Add(ex.Message, Severity.Warning);
             return;
         }
-        // KiCad und JLCPCB schreiben UTF-8; ältere Excel-Exporte Windows-1252.
-        string content;
-        try
-        {
-            content = new UTF8Encoding(false, throwOnInvalidBytes: true).GetString(bytes);
-        }
-        catch (DecoderFallbackException)
-        {
-            content = Encoding.Latin1.GetString(bytes);
-        }
-
-        table = BomImport.Parse(content);
+        table = BomImport.Parse(BomImport.Decode(bytes));
         fileName = file.Name;
         newProjectName ??= Path.GetFileNameWithoutExtension(file.Name);
         if (table.Rows.Count == 0)
