@@ -65,7 +65,6 @@ public sealed class ScanService(IDbContextFactory<PinventoryDbContext> dbFactory
             searched = true;
             if (label.MouserPartNumber is not null)
             {
-                // Liefert bei unbekannter Nummer auch einen beliebigen Treffer – daher nachprüfen.
                 var byNumber = await mouser.GetByPartNumberAsync(label.MouserPartNumber, ct: ct);
                 if (byNumber is not null && (SameMouserNo(byNumber) || SameMpn(byNumber))) hit = byNumber;
             }
@@ -139,7 +138,7 @@ public sealed class ScanService(IDbContextFactory<PinventoryDbContext> dbFactory
             {
                 variant = await db.PartVariants.Include(v => v.Part).FirstAsync(v => v.Id == existing.Variant!.Id, ct);
                 variant.PartNumber ??= partNumber;
-                variant.MouserPartNumber ??= hit?.MouserPartNumber ?? match.Label.MouserPartNumber;
+                variant.MouserPartNumber ??= hit?.MouserPartNumber;
                 part = variant.Part!;
             }
             else
@@ -149,7 +148,9 @@ public sealed class ScanService(IDbContextFactory<PinventoryDbContext> dbFactory
                     PackageId = match.PackageId,
                     Manufacturer = hit?.Manufacturer ?? match.Label.Manufacturer,
                     PartNumber = partNumber,
-                    MouserPartNumber = hit?.MouserPartNumber ?? match.Label.MouserPartNumber,
+                    // Nur eine von Mouser bestätigte Nummer: Die Nr. vom Etikett ist geraten (Feld "P" im Format "123-…")
+                    // und kann auch eine Kunden- oder Händlernummer sein – mit ihr würde die Aktualisierung fremde Daten holen.
+                    MouserPartNumber = hit?.MouserPartNumber,
                     DatasheetUrl = hit?.DataSheetUrl,
                 };
                 if (existing.Kind == MatchKind.NewVariant)
