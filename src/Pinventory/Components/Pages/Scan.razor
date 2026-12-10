@@ -274,7 +274,7 @@
         try
         {
             using var buffer = await Uploads.ReadAsync(e.File, 25 * Uploads.MB);
-            codes = await Task.Run(() => Decoder.Decode(buffer));
+            codes = await Decoder.DecodeAsync(buffer);
         }
         catch (UploadException ex)
         {
