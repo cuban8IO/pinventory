@@ -48,6 +48,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Deleting a location** with stock no longer leaves several "without location" entries for the same part. The stock is
   now combined into one entry per part; duplicates left by earlier versions are merged once when updating.
 - Editing a variant no longer removes its locally stored datasheet and image.
+- **HTTPS certificates:** importing a PFX or a PEM pair (e.g. `fullchain.pem`) keeps the intermediate certificates, and
+  HTTPS sends them along. Before, only the server certificate was kept, so clients that cannot fetch missing
+  intermediates – for example in an offline LAN – reported an incomplete chain. The settings page shows how many
+  intermediates are stored. A CA private key that is part of a PFX is not stored. Certificates imported before need to be
+  imported again.
 - **Projects:** stock is shared between bill-of-materials lines that use the same part instead of being counted for each
   line – availability, missing-parts CSV, picking and consumption booking are now consistent.
 - **Projects:** booking consumption uses the current stock, reports the quantity actually booked and is no longer possible
