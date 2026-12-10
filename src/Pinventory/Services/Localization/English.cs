@@ -773,6 +773,8 @@ public static partial class Loc
         ["DataMatrix (Mouser, DigiKey), QR-Code (LCSC) oder Barcode mit Teilenummer"] = "DataMatrix (Mouser, DigiKey), QR code (LCSC) or barcode with a part number",
         ["Dieser Browser kann Codes nicht live lesen (z.B. iPhone, Firefox) – „Foto aufnehmen“ funktioniert überall."] = "This browser can't read codes live (e.g. iPhone, Firefox) – \"Take photo\" works everywhere.",
         ["DigiKey-Nr."] = "DigiKey no.",
+        ["Dieses Etikett wurde gerade schon eingelagert. Ist es eine weitere Tüte, mit „Einlagern“ bestätigen."] =
+            "This label was just stocked in. If it is another bag, confirm with “Stock in”.",
         ["ECIA-Etikett"] = "ECIA label",
         ["Einlagern in"] = "Stock into",
         ["Etiketten scannen"] = "Scan labels",

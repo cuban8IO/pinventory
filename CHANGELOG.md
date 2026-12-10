@@ -24,6 +24,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- **Live camera with *Stock known parts right away*** no longer books the same bag again every few seconds while its
+  label stays in view. A label counts as new only after it has been out of view for about two seconds; scanning the same
+  label again right after it was stocked (double read, camera restarted) asks for confirmation instead of booking it
+  silently. Without automatic stocking, a label left in view no longer repeats the Mouser lookup or resets the edited
+  quantity. The page also no longer stays on "Stocking …" after a camera scan, and a photo showing a box and a bag label
+  now books the bag even when an earlier scan was still open.
 - **Uploads that are too large** (BOM, scan photo, datasheet, certificate) show a message with the allowed size instead of
   breaking the connection to the page. The size is checked before the file is transferred.
 - **Deleting a location** with stock no longer leaves several "without location" entries for the same part. The stock is
