@@ -7,6 +7,7 @@ namespace Pinventory.Services;
 public class FileStore(AppPaths paths, HttpClient http, ILogger<FileStore> logger)
 {
     private const long MaxBytes = 25 * 1024 * 1024;
+    private static readonly TimeSpan TotalTimeout = TimeSpan.FromSeconds(60);
 
     public string Root { get; } = paths.FilesDirectory;
 
@@ -17,23 +18,33 @@ public class FileStore(AppPaths paths, HttpClient http, ILogger<FileStore> logge
     public async Task<string?> DownloadAsync(int variantId, string url, string baseName, bool pdfOnly, CancellationToken ct = default)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https")) return null;
+        // HttpClient.Timeout endet mit den Antwort-Headern – ein Server, der den Inhalt tröpfchenweise schickt,
+        // würde den Download sonst beliebig lange offen halten.
+        using var total = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        total.CancelAfter(TotalTimeout);
         try
         {
-            using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var response = await http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, total.Token);
             if (!response.IsSuccessStatusCode)
             {
                 logger.LogInformation("Download {Url} fehlgeschlagen: {Status}", uri.Host, (int)response.StatusCode);
                 return null;
             }
-            if (response.Content.Headers.ContentLength > MaxBytes) return null;
+            if (response.Content.Headers.ContentLength > MaxBytes)
+            {
+                logger.LogInformation("Download {Url} abgelehnt: größer als {Max} MB", uri.Host, MaxBytes / 1024 / 1024);
+                return null;
+            }
 
-
-
-
-            await using var source = await response.Content.ReadAsStreamAsync(ct);
-            using var buffer = new MemoryStream();
-            await source.CopyToAsync(buffer, ct);
-            if (buffer.Length is 0 or > MaxBytes) return null;
+            await using var source = await response.Content.ReadAsStreamAsync(total.Token);
+            using var buffer = await ReadLimitedAsync(source, total.Token);
+            if (buffer is null)
+            {
+                // Ohne oder mit falscher Längenangabe: beim Lesen abgebrochen, nicht erst alles in den Speicher geladen.
+                logger.LogInformation("Download {Url} abgebrochen: größer als {Max} MB", uri.Host, MaxBytes / 1024 / 1024);
+                return null;
+            }
+            if (buffer.Length == 0) return null;
             // Am Inhalt prüfen – Bot-Schutzseiten kommen gern als HTML mit Bild-Endung zurück.
             var kind = Sniff(buffer);
             if (pdfOnly ? kind != ".pdf" : kind is null or ".pdf") return null;
@@ -41,11 +52,29 @@ public class FileStore(AppPaths paths, HttpClient http, ILogger<FileStore> logge
             buffer.Position = 0;
             return await SaveAsync(variantId, baseName + kind, buffer, ct);
         }
-        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException or IOException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException)
         {
             logger.LogInformation("Download {Url} fehlgeschlagen: {Message}", uri.Host, ex.Message);
             return null;
         }
+    }
+
+    /// <summary>Liest höchstens <see cref="MaxBytes"/>; null, sobald mehr kommt.</summary>
+    private static async Task<MemoryStream?> ReadLimitedAsync(Stream source, CancellationToken ct)
+    {
+        var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await source.ReadAsync(chunk, ct)) > 0)
+        {
+            if (buffer.Length + read > MaxBytes)
+            {
+                await buffer.DisposeAsync();
+                return null;
+            }
+            buffer.Write(chunk, 0, read);
+        }
+        return buffer;
     }
 
     /// <summary>Speichert eine Datei unter v{variantId}/{fileName} und liefert den relativen Pfad.</summary>

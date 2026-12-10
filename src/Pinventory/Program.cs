@@ -44,11 +44,12 @@ builder.Services.AddHttpClient<MouserClient>(client =>
 });
 
 // Datenblätter und Produktbilder: Download und lokale Ablage im Ordner "files".
+// Nur ins öffentliche Internet – die Adressen können Nutzer frei eintragen.
 builder.Services.AddHttpClient("files", client =>
 {
     client.Timeout = TimeSpan.FromSeconds(30);
     client.DefaultRequestHeaders.UserAgent.ParseAdd($"Pinventory/{AppInfo.Version.Split('-')[0]}");
-});
+}).ConfigurePrimaryHttpMessageHandler(PublicNetwork.CreateHandler);
 builder.Services.AddHttpClient("github", UpdateService.ConfigureClient);
 builder.Services.AddSingleton(sp => new FileStore(
     paths,
