@@ -11,9 +11,8 @@ on:
       - "**.md"
   workflow_dispatch:
 
-permissions:
-  contents: write
-  packages: write
+# Each job gets only what it needs.
+permissions: {}
 
 concurrency:
   group: dev-build
@@ -25,6 +24,8 @@ env:
 jobs:
   version:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -40,6 +41,8 @@ jobs:
     name: Linux packages
     needs: version
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -64,6 +67,9 @@ jobs:
     name: Docker image
     needs: version
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
