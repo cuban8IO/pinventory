@@ -503,6 +503,8 @@ public static partial class Loc
         ["Zum Bauteil"] = "Go to part",
         ["Zum Nachfüllen lieber dort einlagern – speichern lässt es sich trotzdem, z.B. für einen anderen Hersteller."] = "To refill, better stock in there – you can still save, e.g. for a different manufacturer.",
         ["Zur Übersicht"] = "Go to dashboard",
+        ["Zwischenzertifikate"] = "Intermediate certificates",
+        ["keine – Clients melden evtl. eine unvollständige Kette"] = "none – clients may report an incomplete chain",
         ["\"{0}\" angelegt."] = "\"{0}\" created.",
         ["\"{0}\" gab es in dieser Bauform schon – Bestand erhöht."] = "\"{0}\" already existed in this package – stock increased.",
         ["\"{0}\" gab es in dieser Bauform schon – Bestand jetzt {1}."] = "\"{0}\" already existed in this package – stock now {1}.",

@@ -57,6 +57,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Language switch:** `/culture` with a return address like `//host`, `/\host` or one containing control characters
   now goes to the start page instead of failing with error 500. The sign-in pages use the same, now stricter check.
 - Editing a variant no longer removes its locally stored datasheet and image.
+- **HTTPS certificates:** importing a PFX or a PEM pair (e.g. `fullchain.pem`) keeps the intermediate certificates, and
+  HTTPS sends them along. Before, only the server certificate was kept, so clients that cannot fetch missing
+  intermediates – for example in an offline LAN – reported an incomplete chain. The settings page shows how many
+  intermediates are stored. A CA private key that is part of a PFX is not stored. Certificates imported before need to be
+  imported again.
 - **Projects:** stock is shared between bill-of-materials lines that use the same part instead of being counted for each
   line – availability, missing-parts CSV, picking and consumption booking are now consistent.
 - **BOM import:** resistor values written as `10R` or `0R` (KiCad style) now match parts with `10Ω` or `0` in stock.

@@ -42,6 +42,10 @@
                         @if (!current.SelfSigned)
                         {
                             <tr><td>@L("Aussteller")</td><td>@current.Issuer</td></tr>
+                            <tr>
+                                <td>@L("Zwischenzertifikate")</td>
+                                <td>@(current.Intermediates == 0 ? L("keine – Clients melden evtl. eine unvollständige Kette") : current.Intermediates.ToString())</td>
+                            </tr>
                         }
                         <tr><td>@L("Fingerabdruck")</td><td><code class="thumbprint">@current.Thumbprint</code></td></tr>
                     </tbody>
