@@ -230,7 +230,8 @@ public static partial class BomImport
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
         var v = value.Trim().Replace(" ", "").Replace(',', '.').Replace("µ", "u").Replace("μ", "u").Replace("Hz", "hz").Replace("HZ", "hz");
-        v = Regex.Replace(v, "(Ω|ohms?|OHMS?|Ohms?)$", "");
+        // "10R" (KiCad-Schreibweise) ist 10 Ω; "4R7" behandelt RNotation unten.
+        v = Regex.Replace(v, @"(Ω|ohms?|OHMS?|Ohms?|(?<=\d)[rR])$", "");
         var r = RNotation().Match(v);
         if (r.Success)
         {
