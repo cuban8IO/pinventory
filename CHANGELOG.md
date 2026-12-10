@@ -16,6 +16,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- **ASP.NET Core 10.0.16:** Identity and Entity Framework packages updated from 10.0.15 to 10.0.16, which fixes two
+  denial-of-service vulnerabilities (CVE-2026-136581, CVE-2026-136568). The Docker image and the Linux packages are
+  built against the current .NET 10 runtime, so the next build includes the fixed runtime.
 - **First-run setup** needs a one-time setup code. Until now, whoever reached a new instance first became its
   administrator – Docker and the LXC installer listen on all network interfaces. The code is written to the log and to
   `setup-code.txt` in the data folder; the LXC installer shows it at the end, and `pinventory setup-code` (or
@@ -28,6 +31,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   itself or to the home network (router, NAS, `169.254.169.254`) is no longer fetched – also not via a redirect or a
   host name that resolves to such an address. The check happens on every connection, so it also covers DNS tricks.
   Downloads no longer use an HTTP proxy, because the target address could not be checked through one.
+- **`update` (LXC/Linux)** checks the downloaded package against the release's `SHA256SUMS` before anything is
+  stopped or replaced. It no longer runs the installer straight from the `main` branch, but the `install.sh` published
+  with the release it updates to – and only if it matches `SHA256SUMS`; otherwise the installed copy runs. Releases now
+  include `install.sh`. Until the next stable release, `update` uses the installed copy.
 
 ### Fixed
 
@@ -50,14 +57,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   breaking the connection to the page. The size is checked before the file is transferred.
 - **Deleting a location** with stock no longer leaves several "without location" entries for the same part. The stock is
   now combined into one entry per part; duplicates left by earlier versions are merged once when updating.
+- **Language switch:** `/culture` with a return address like `//host`, `/\host` or one containing control characters
+  now goes to the start page instead of failing with error 500. The sign-in pages use the same, now stricter check.
 - Editing a variant no longer removes its locally stored datasheet and image.
+- **HTTPS certificates:** importing a PFX or a PEM pair (e.g. `fullchain.pem`) keeps the intermediate certificates, and
+  HTTPS sends them along. Before, only the server certificate was kept, so clients that cannot fetch missing
+  intermediates – for example in an offline LAN – reported an incomplete chain. The settings page shows how many
+  intermediates are stored. A CA private key that is part of a PFX is not stored. Certificates imported before need to be
+  imported again.
 - **Projects:** stock is shared between bill-of-materials lines that use the same part instead of being counted for each
   line – availability, missing-parts CSV, picking and consumption booking are now consistent.
+- **BOM import:** resistor values written as `10R` or `0R` (KiCad style) now match parts with `10Ω` or `0` in stock.
 - **Projects:** booking consumption uses the current stock, reports the quantity actually booked and is no longer possible
   once the project is done. It is booked completely or not at all, so an error no longer leaves partial withdrawals that
   would be booked twice on the next attempt.
 - **BOM import:** stock is shared between lines that use the same part, so the preview, the Mouser search and the order
   suggestion no longer come out too low. Order quantities follow when lines are excluded or the number of boards changes.
+- **BOM import:** files that are not UTF-8 are read as Windows-1252 instead of Latin1, so `€`, `„ “` and `–` from older
+  Excel exports come out right; UTF-16 files (Excel "Unicode text") are recognised. A `"` inside a value
+  (`Header 0.1" 1x04`) no longer swallows the following lines, files with old Mac line endings (`\r` only) no longer end
+  up as a single row, spaces before a quoted value are ignored, and Excel's `sep=;` first line is understood. The
+  "… available" label of fully stocked lines is translated.
 - **Scan labels:** a fast double-click on *Stock in* no longer books the quantity twice or creates the part twice, and
   *Undo* can no longer reduce the stock twice.
 - **Scan labels:** Mouser data is only used when the Mouser number or the manufacturer part number matches the label

@@ -59,7 +59,7 @@ jobs:
           gh release delete dev --yes --cleanup-tag 2>/dev/null || true
           git tag -f dev
           git push -f origin dev
-          gh release create dev dist/*.tar.gz dist/SHA256SUMS --prerelease \
+          gh release create dev dist/*.tar.gz dist/install.sh dist/SHA256SUMS --prerelease \
             --title "Development build ${{ needs.version.outputs.version }}" \
             --notes "Automatic build of \`main\` at ${GITHUB_SHA::7}. Install with \`update --dev\` (LXC/Linux) or the Docker tag \`dev\`. Less tested than a release – make a backup first."
 

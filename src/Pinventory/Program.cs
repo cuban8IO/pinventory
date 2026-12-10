@@ -170,7 +170,7 @@ app.MapGet("/culture", (HttpContext http, string? lang, string? returnUrl) =>
     var culture = lang == "de" ? Loc.GermanCulture : Loc.EnglishCulture;
     http.Response.Cookies.Append(Loc.CookieName, CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(culture)),
         new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(2), IsEssential = true, SameSite = SameSiteMode.Lax, Path = "/" });
-    return Results.LocalRedirect(string.IsNullOrEmpty(returnUrl) || !returnUrl.StartsWith('/') ? "/" : returnUrl);
+    return Results.LocalRedirect(AuthSetup.IsLocal(returnUrl) ? returnUrl! : "/");
 }).AllowAnonymous();
 
 // Öffentlicher Teil des HTTPS-Zertifikats – zum Vertrauen auf Handy oder PC.
@@ -194,8 +194,9 @@ internal static class HttpsSetup
         if (!config.GetValue(UserSettings.HttpsEnabled, false)) return;
         var file = config[UserSettings.HttpsCertificate];
         if (string.IsNullOrWhiteSpace(file)) return;
+        var chain = new System.Security.Cryptography.X509Certificates.X509Certificate2Collection();
         var cert = CertificateService.Load(Path.IsPathRooted(file) ? file : Path.Combine(paths.DataDirectory, file),
-            config[UserSettings.HttpsPassword]);
+            config[UserSettings.HttpsPassword], chain);
         if (cert is null)
         {
             Console.Error.WriteLine("HTTPS ist aktiviert, aber das Zertifikat lässt sich nicht laden – die App läuft nur per HTTP.");
@@ -221,6 +222,13 @@ internal static class HttpsSetup
         }
 
         var httpsPort = config.GetValue(UserSettings.HttpsPort, UserSettings.DefaultHttpsPort);
-        kestrel.ListenAnyIP(httpsPort, listen => listen.UseHttps(cert));
+        // Zwischenzertifikate mitschicken – ohne sie melden Clients bei CA-signierten Zertifikaten eine unvollständige Kette
+        // (im Offline-LAN können sie die fehlenden Zertifikate auch nicht nachladen). Unter Windows schickt Schannel die
+        // Kette nur mit, wenn sie bei einer vertrauenswürdigen Stammzertifizierungsstelle endet.
+        kestrel.ListenAnyIP(httpsPort, listen => listen.UseHttps(new Microsoft.AspNetCore.Server.Kestrel.Https.HttpsConnectionAdapterOptions
+        {
+            ServerCertificate = cert,
+            ServerCertificateChain = chain.Count > 0 ? chain : null,
+        }));
     }
 }

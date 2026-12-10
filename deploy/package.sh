@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the self-contained Linux packages used by the installer.
 #   deploy/package.sh <version> [output-dir]
-# Produces pinventory-linux-x64.tar.gz and pinventory-linux-arm64.tar.gz (+ SHA256SUMS).
+# Produces pinventory-linux-x64.tar.gz, pinventory-linux-arm64.tar.gz and install.sh (+ SHA256SUMS).
+# The "update" command runs the install.sh of the release only if it matches SHA256SUMS.
 set -euo pipefail
 
 VERSION=${1:?version required, e.g. 1.0.0}
@@ -22,4 +23,5 @@ for rid in linux-x64 linux-arm64; do
   echo "Built $OUT/pinventory-$rid.tar.gz"
 done
 
-(cd "$OUT" && sha256sum pinventory-*.tar.gz > SHA256SUMS)
+cp "$ROOT/deploy/install.sh" "$OUT/install.sh"
+(cd "$OUT" && sha256sum pinventory-*.tar.gz install.sh > SHA256SUMS)

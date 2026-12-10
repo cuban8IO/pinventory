@@ -68,7 +68,8 @@ update          # neueste Version
 update --dev    # aktueller Entwicklungsstand (zurück mit: update --stable)
 ```
 
-Vor jedem Update wird die Datenbank gesichert; startet die neue Version nicht, wird automatisch die alte wiederhergestellt.
+Paket und Installer werden vorher gegen die `SHA256SUMS` des Releases geprüft. Vor jedem Update wird die Datenbank
+gesichert; startet die neue Version nicht, wird automatisch die alte wiederhergestellt.
 
 ### Docker
 
@@ -197,7 +198,7 @@ Der LXC-/Linux-Installer hebt zusätzlich die letzten 10 Datenbank-Sicherungen i
 ## Entwicklung
 
 Blazor Web App (.NET 10), [MudBlazor](https://mudblazor.com), EF Core mit SQLite. Texte sind deutsch im Code und werden
-über [`Services/Localization/English.cs`](src/Pinventory/Services/Localization/English.cs) übersetzt.
+über [`Services/Localization/English.cs`](src/Pinventory/Services/Localization/English.cs) übersetzt. Tests laufen mit `dotnet test`.
 Releases entstehen über einen Tag `vX.Y.Z`, jeder Push auf `main` erzeugt den Dev-Build. Details im
 [englischen README](README.md#development).
 

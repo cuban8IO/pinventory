@@ -17,7 +17,6 @@ export LANG=C.UTF-8 LC_ALL=C.UTF-8 LANGUAGE=
 export DEBIAN_FRONTEND=noninteractive APT_LISTCHANGES_FRONTEND=none NEEDRESTART_MODE=a
 
 REPO="cuban8IO/pinventory"
-RAW="https://raw.githubusercontent.com/${REPO}/main"
 APP_DIR="/opt/pinventory"
 DATA_DIR="/var/lib/pinventory"
 CONF_DIR="/etc/pinventory"
@@ -108,12 +107,12 @@ detect_arch() {
   esac
 }
 
-package_url() {
-  local channel=$1 arch=$2
-  if [[ $channel == dev ]]; then
-    echo "https://github.com/${REPO}/releases/download/dev/pinventory-linux-${arch}.tar.gz"
+# Where the files of a channel's release live (packages, SHA256SUMS and, from 1.1.1 on, install.sh).
+release_base() {
+  if [[ $1 == dev ]]; then
+    echo "https://github.com/${REPO}/releases/download/dev"
   else
-    echo "https://github.com/${REPO}/releases/latest/download/pinventory-linux-${arch}.tar.gz"
+    echo "https://github.com/${REPO}/releases/latest/download"
   fi
 }
 
@@ -140,14 +139,23 @@ install_dependencies() {
 
 download_package() {
   # Downloads the package into $PKG_DIR (a global, so progress messages can stay on stdout).
-  local channel=$1 arch target
+  local channel=$1 arch target base file
   arch=$(detect_arch)
   target=$(mktemp -d)
+  base=$(release_base "$channel")
+  file="pinventory-linux-${arch}.tar.gz"
   msg_info "Downloading Pinventory (${channel}, linux-${arch})"
-  curl -fsSL --retry 3 "$(package_url "$channel" "$arch")" -o "${target}/pinventory.tar.gz" \
+  curl -fsSL --retry 3 "${base}/${file}" -o "${target}/${file}" \
     || die "Download failed – is there a ${channel} release for linux-${arch} yet?"
+  curl -fsSL --retry 3 "${base}/SHA256SUMS" -o "${target}/SHA256SUMS" \
+    || die "Could not download the checksums (SHA256SUMS) of the ${channel} release."
+  # Only install what the release lists: a broken or swapped download stops here, before anything changes.
+  grep -E "^[0-9a-f]{64} [ *]${file}\$" "${target}/SHA256SUMS" >"${target}/expected" \
+    || die "The ${channel} release has no checksum for ${file}."
+  (cd "$target" && sha256sum --check --status expected) \
+    || die "Checksum mismatch for ${file} – the download is damaged or not the published file. Nothing was changed; try again later."
   mkdir -p "${target}/app"
-  tar -xzf "${target}/pinventory.tar.gz" -C "${target}/app" --no-same-owner
+  tar -xzf "${target}/${file}" -C "${target}/app" --no-same-owner
   msg_ok "Downloaded Pinventory $(cat "${target}/app/VERSION" 2>/dev/null || echo "?")"
   PKG_DIR=$target
 }
@@ -207,23 +215,46 @@ EOF
 }
 
 install_self() {
-  # Keep this script as "pinventory" …
+  # Keep exactly the script that is running as "pinventory" (no second download) …
   if [[ -f "${BASH_SOURCE[0]:-}" && "${BASH_SOURCE[0]}" != "$SELF" ]]; then
     install -m 755 "${BASH_SOURCE[0]}" "$SELF"
-  else
-    { curl -fsSL "${RAW}/deploy/install.sh" -o "${SELF}.new" && install -m 755 "${SELF}.new" "$SELF"; } >>"$LOG" 2>&1 || true
+  elif [[ -n ${BASH_EXECUTION_STRING:-} ]]; then
+    # started as bash -c "$(curl …)" (one-line install, update wrappers up to 1.1.0)
+    printf '%s\n' "$BASH_EXECUTION_STRING" >"${SELF}.new" && install -m 755 "${SELF}.new" "$SELF"
     rm -f "${SELF}.new"
   fi
-  # … and offer the usual "update" command. It always runs the newest installer from GitHub,
-  # so fixes in the installer reach existing installations (local copy as fallback when offline).
-  cat >/usr/bin/update <<EOF
-#!/usr/bin/env bash
-# Updates Pinventory – "update --dev" switches to the development build, "update --stable" back.
-if script=\$(curl -fsSL --max-time 20 ${RAW}/deploy/install.sh 2>/dev/null) && [[ -n \$script ]]; then
-  exec bash -c "\$script" pinventory update "\$@"
+  # … and offer the usual "update" command. It runs the installer of the release it updates to,
+  # so fixes in the installer reach existing installations – but only if the file matches the
+  # release's SHA256SUMS. Otherwise (offline, release without installer) the installed copy runs.
+  {
+    echo '#!/usr/bin/env bash'
+    echo '# Updates Pinventory – "update --dev" switches to the development build, "update --stable" back.'
+    printf 'REPO=%q CHANNEL_FILE=%q SELF=%q\n' "$REPO" "$CHANNEL_FILE" "$SELF"
+    cat <<'EOF'
+channel=$(cat "$CHANNEL_FILE" 2>/dev/null || echo stable)
+for arg in "$@"; do
+  case $arg in --dev) channel=dev ;; --stable) channel=stable ;; esac
+done
+if [[ $channel == dev ]]; then
+  base="https://github.com/${REPO}/releases/download/dev"
+else
+  base="https://github.com/${REPO}/releases/latest/download"
 fi
-exec ${SELF} update "\$@"
+dir=$(mktemp -d)
+trap 'rm -rf "$dir"' EXIT
+if curl -fsSL --max-time 20 "${base}/install.sh" -o "${dir}/install.sh" 2>/dev/null \
+  && curl -fsSL --max-time 20 "${base}/SHA256SUMS" -o "${dir}/SHA256SUMS" 2>/dev/null; then
+  if grep -E '^[0-9a-f]{64} [ *]install\.sh$' "${dir}/SHA256SUMS" >"${dir}/expected" \
+    && (cd "$dir" && sha256sum --check --status expected); then
+    bash "${dir}/install.sh" update "$@"
+    exit $?
+  fi
+  echo "Warning: the installer of the ${channel} release does not match its SHA256SUMS – using the installed copy instead." >&2
+fi
+rm -rf "$dir"
+exec "$SELF" update "$@"
 EOF
+  } >/usr/bin/update
   chmod 755 /usr/bin/update
 }
 

@@ -89,8 +89,8 @@ update          # latest release
 update --dev    # current development build (switch back with: update --stable)
 ```
 
-A database backup is written before every update, and the previous version is restored automatically if the new one
-does not start.
+The package and the installer are checked against the release's `SHA256SUMS` first. A database backup is written before
+every update, and the previous version is restored automatically if the new one does not start.
 
 ### Docker
 
@@ -230,12 +230,13 @@ In a project: **Import BOM** – or *Projects → New project from BOM*.
 
 ```bash
 dotnet run --project src/Pinventory --launch-profile http
+dotnet test                                                  # unit tests (tests/Pinventory.Tests)
 ```
 
 - Blazor Web App (.NET 10, interactive server), [MudBlazor](https://mudblazor.com), EF Core with SQLite.
 - Translations: German source texts with an English dictionary in
   [`Services/Localization/English.cs`](src/Pinventory/Services/Localization/English.cs) –
-  `/api/i18n/missing` lists untranslated texts in development.
+  `/api/i18n/missing` lists untranslated texts in development, and a unit test fails for every `L("…")` without a translation.
 - Database changes: `dotnet ef migrations add <Name> --project src/Pinventory --output-dir Data/Migrations`
   (applied automatically on start).
 - Releases: push a tag `vX.Y.Z` – GitHub Actions builds the Linux packages, the release and the Docker images.

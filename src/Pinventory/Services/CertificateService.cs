@@ -5,7 +5,7 @@ using System.Security.Cryptography.X509Certificates;
 namespace Pinventory.Services;
 
 public record CertificateInfo(string Subject, string Issuer, DateTime NotBefore, DateTime NotAfter, string Thumbprint,
-    IReadOnlyList<string> Names, bool SelfSigned)
+    IReadOnlyList<string> Names, bool SelfSigned, int Intermediates = 0)
 {
     public bool Expired => NotAfter < DateTime.Now;
     public bool ExpiresSoon => !Expired && NotAfter < DateTime.Now.AddDays(30);
@@ -35,14 +35,18 @@ public sealed class CertificateService(AppPaths paths, UserSettings settings)
     /// <summary>Lädt das eingestellte Zertifikat (mit privatem Schlüssel) oder null.</summary>
     public X509Certificate2? Load() => Load(CertificatePath, settings.Get(UserSettings.HttpsPassword));
 
-    public static X509Certificate2? Load(string? path, string? password)
+    /// <summary>
+    /// Lädt das Zertifikat mit privatem Schlüssel aus einer PFX-Datei. Weitere Zertifikate in der Datei (Zwischenzertifikate
+    /// der Kette) landen in <paramref name="chain"/>, wenn angegeben – Kestrel schickt sie beim Verbindungsaufbau mit.
+    /// </summary>
+    public static X509Certificate2? Load(string? path, string? password, X509Certificate2Collection? chain = null)
     {
         if (string.IsNullOrWhiteSpace(path) || !File.Exists(path)) return null;
         try
         {
-            var cert = X509CertificateLoader.LoadPkcs12FromFile(path, string.IsNullOrEmpty(password) ? null : password,
+            var all = X509CertificateLoader.LoadPkcs12CollectionFromFile(path, string.IsNullOrEmpty(password) ? null : password,
                 X509KeyStorageFlags.Exportable);
-            return cert.HasPrivateKey ? cert : null;
+            return SplitChain(all, chain);
         }
         catch (CryptographicException)
         {
@@ -52,11 +56,19 @@ public sealed class CertificateService(AppPaths paths, UserSettings settings)
 
     public CertificateInfo? Current()
     {
-        using var cert = Load();
-        return cert is null ? null : Describe(cert);
+        var chain = new X509Certificate2Collection();
+        using var cert = Load(CertificatePath, settings.Get(UserSettings.HttpsPassword), chain);
+        try
+        {
+            return cert is null ? null : Describe(cert, chain.Count);
+        }
+        finally
+        {
+            Dispose(chain);
+        }
     }
 
-    public static CertificateInfo Describe(X509Certificate2 cert)
+    public static CertificateInfo Describe(X509Certificate2 cert, int intermediates = 0)
     {
         var names = new List<string>();
         foreach (var ext in cert.Extensions)
@@ -66,7 +78,7 @@ public sealed class CertificateService(AppPaths paths, UserSettings settings)
             names.AddRange(san.EnumerateIPAddresses().Select(ip => ip.ToString()));
         }
         return new CertificateInfo(cert.Subject, cert.Issuer, cert.NotBefore, cert.NotAfter, cert.Thumbprint, names,
-            cert.SubjectName.RawData.AsSpan().SequenceEqual(cert.IssuerName.RawData));
+            cert.SubjectName.RawData.AsSpan().SequenceEqual(cert.IssuerName.RawData), intermediates);
     }
 
     /// <summary>Vorschlag für die Namen im Zertifikat: Rechnername, localhost und die Adressen im Heimnetz.</summary>
@@ -108,21 +120,27 @@ public sealed class CertificateService(AppPaths paths, UserSettings settings)
     /// <summary>Übernimmt eine PFX-/PKCS#12-Datei. Wirft bei falschem Passwort oder fehlendem privaten Schlüssel.</summary>
     public CertificateInfo ImportPfx(byte[] data, string? password)
     {
-        X509Certificate2 cert;
+        X509Certificate2Collection all;
         try
         {
-            cert = X509CertificateLoader.LoadPkcs12(data, string.IsNullOrEmpty(password) ? null : password, X509KeyStorageFlags.Exportable);
+            all = X509CertificateLoader.LoadPkcs12Collection(data, string.IsNullOrEmpty(password) ? null : password, X509KeyStorageFlags.Exportable);
         }
         catch (CryptographicException)
         {
             throw new InvalidOperationException(L("Die Datei lässt sich nicht öffnen – falsches Passwort oder keine PFX-Datei."));
         }
-        using (cert)
+        var chain = new X509Certificate2Collection();
+        using var cert = SplitChain(all, chain)
+            ?? throw new InvalidOperationException(L("Die Datei enthält keinen privaten Schlüssel."));
+        try
         {
-            if (!cert.HasPrivateKey) throw new InvalidOperationException(L("Die Datei enthält keinen privaten Schlüssel."));
             // Ohne Passwort neu verpacken – die Datei liegt ohnehin geschützt im Datenordner.
-            Store(cert.Export(X509ContentType.Pkcs12), null);
-            return Describe(cert);
+            Store(cert, chain);
+            return Describe(cert, chain.Count);
+        }
+        finally
+        {
+            Dispose(chain);
         }
     }
 
@@ -138,10 +156,25 @@ public sealed class CertificateService(AppPaths paths, UserSettings settings)
         {
             throw new InvalidOperationException(L("Zertifikat und Schlüssel passen nicht zusammen oder sind kein gültiges PEM."));
         }
+        // fullchain.pem enthält nach dem Serverzertifikat die Zwischenzertifikate – die gehören mit in die Kette.
+        var chain = new X509Certificate2Collection();
         using (cert)
         {
-            Store(cert.Export(X509ContentType.Pkcs12), null);
-            return Describe(cert);
+            try
+            {
+                chain.ImportFromPem(certificatePem);
+                foreach (var other in chain.Where(c => c.Thumbprint == cert.Thumbprint).ToList())
+                {
+                    chain.Remove(other);
+                    other.Dispose();
+                }
+                Store(cert, chain);
+                return Describe(cert, chain.Count);
+            }
+            finally
+            {
+                Dispose(chain);
+            }
         }
     }
 
@@ -161,6 +194,45 @@ public sealed class CertificateService(AppPaths paths, UserSettings settings)
             [UserSettings.HttpsPassword] = null,
             [UserSettings.HttpsEnabled] = false,
         });
+    }
+
+    /// <summary>Zertifikat mit privatem Schlüssel aus <paramref name="all"/>; die übrigen kommen in <paramref name="chain"/> oder werden freigegeben.</summary>
+    private static X509Certificate2? SplitChain(X509Certificate2Collection all, X509Certificate2Collection? chain)
+    {
+        // Serverzertifikat = eines mit privatem Schlüssel, bevorzugt keine Zertifizierungsstelle (falls die CA-Schlüssel mit drin sind).
+        var leaf = all.FirstOrDefault(c => c.HasPrivateKey && !IsAuthority(c)) ?? all.FirstOrDefault(c => c.HasPrivateKey);
+        foreach (var other in all)
+        {
+            if (ReferenceEquals(other, leaf)) continue;
+            if (leaf is not null && chain is not null) chain.Add(other);
+            else other.Dispose();
+        }
+        return leaf;
+    }
+
+    private static bool IsAuthority(X509Certificate2 cert) =>
+        cert.Extensions.OfType<X509BasicConstraintsExtension>().Any(b => b.CertificateAuthority);
+
+    private static void Dispose(X509Certificate2Collection certificates)
+    {
+        foreach (var c in certificates) c.Dispose();
+    }
+
+    /// <summary>Speichert Zertifikat, privaten Schlüssel und Zwischenzertifikate zusammen als PFX ohne Passwort.</summary>
+    private void Store(X509Certificate2 cert, X509Certificate2Collection chain)
+    {
+        var bundle = new X509Certificate2Collection(cert);
+        // Nur die öffentlichen Teile der Kette – ein mitgelieferter CA-Schlüssel wird nicht gebraucht und nicht gespeichert.
+        var publicChain = chain.Select(c => X509CertificateLoader.LoadCertificate(c.RawData)).ToList();
+        try
+        {
+            bundle.AddRange(publicChain.ToArray());
+            Store(bundle.Export(X509ContentType.Pkcs12)!, null);
+        }
+        finally
+        {
+            publicChain.ForEach(c => c.Dispose());
+        }
     }
 
     private void Store(byte[] pfx, string? password)
