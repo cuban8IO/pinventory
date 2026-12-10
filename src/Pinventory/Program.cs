@@ -170,7 +170,7 @@ app.MapGet("/culture", (HttpContext http, string? lang, string? returnUrl) =>
     var culture = lang == "de" ? Loc.GermanCulture : Loc.EnglishCulture;
     http.Response.Cookies.Append(Loc.CookieName, CookieRequestCultureProvider.MakeCookieValue(new RequestCulture(culture)),
         new CookieOptions { Expires = DateTimeOffset.UtcNow.AddYears(2), IsEssential = true, SameSite = SameSiteMode.Lax, Path = "/" });
-    return Results.LocalRedirect(string.IsNullOrEmpty(returnUrl) || !returnUrl.StartsWith('/') ? "/" : returnUrl);
+    return Results.LocalRedirect(AuthSetup.IsLocal(returnUrl) ? returnUrl! : "/");
 }).AllowAnonymous();
 
 // Öffentlicher Teil des HTTPS-Zertifikats – zum Vertrauen auf Handy oder PC.

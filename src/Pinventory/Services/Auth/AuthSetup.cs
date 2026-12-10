@@ -138,8 +138,13 @@ public static class AuthSetup
         }).RequireAuthorization(Roles.UserPolicy);
     }
 
+    /// <summary>
+    /// Pfad auf dieser Seite, zu dem weitergeleitet werden darf – dieselben Regeln wie <c>Results.LocalRedirect</c>,
+    /// das sonst mit einer Ausnahme (Fehler 500) abbricht: kein <c>//host</c>, kein <c>/\host</c>, keine Steuerzeichen.
+    /// </summary>
     public static bool IsLocal(string? url) =>
-        !string.IsNullOrEmpty(url) && url.StartsWith('/') && !url.StartsWith("//") && !url.StartsWith("/\\");
+        !string.IsNullOrEmpty(url) && url.StartsWith('/') && !url.StartsWith("//") && !url.StartsWith("/\\")
+        && !url.Any(char.IsControl);
 
     /// <summary>
     /// Notfall-Befehl: <c>Pinventory reset-password &lt;benutzer&gt; [--disable-2fa]</c> setzt ein neues zufälliges Passwort,
