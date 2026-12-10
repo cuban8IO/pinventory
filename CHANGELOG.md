@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Security
 
+- **ASP.NET Core 10.0.16:** Identity and Entity Framework packages updated from 10.0.15 to 10.0.16, which fixes two
+  denial-of-service vulnerabilities (CVE-2026-136581, CVE-2026-136568). The Docker image and the Linux packages are
+  built against the current .NET 10 runtime, so the next build includes the fixed runtime.
 - **First-run setup** needs a one-time setup code. Until now, whoever reached a new instance first became its
   administrator – Docker and the LXC installer listen on all network interfaces. The code is written to the log and to
   `setup-code.txt` in the data folder; the LXC installer shows it at the end, and `pinventory setup-code` (or
