@@ -28,6 +28,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   itself or to the home network (router, NAS, `169.254.169.254`) is no longer fetched – also not via a redirect or a
   host name that resolves to such an address. The check happens on every connection, so it also covers DNS tricks.
   Downloads no longer use an HTTP proxy, because the target address could not be checked through one.
+- **`update` (LXC/Linux)** checks the downloaded package against the release's `SHA256SUMS` before anything is
+  stopped or replaced. It no longer runs the installer straight from the `main` branch, but the `install.sh` published
+  with the release it updates to – and only if it matches `SHA256SUMS`; otherwise the installed copy runs. Releases now
+  include `install.sh`. Until the next stable release, `update` uses the installed copy.
 
 ### Fixed
 

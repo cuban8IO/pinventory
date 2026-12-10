@@ -68,7 +68,8 @@ update          # neueste Version
 update --dev    # aktueller Entwicklungsstand (zurück mit: update --stable)
 ```
 
-Vor jedem Update wird die Datenbank gesichert; startet die neue Version nicht, wird automatisch die alte wiederhergestellt.
+Paket und Installer werden vorher gegen die `SHA256SUMS` des Releases geprüft. Vor jedem Update wird die Datenbank
+gesichert; startet die neue Version nicht, wird automatisch die alte wiederhergestellt.
 
 ### Docker
 

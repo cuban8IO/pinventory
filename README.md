@@ -89,8 +89,8 @@ update          # latest release
 update --dev    # current development build (switch back with: update --stable)
 ```
 
-A database backup is written before every update, and the previous version is restored automatically if the new one
-does not start.
+The package and the installer are checked against the release's `SHA256SUMS` first. A database backup is written before
+every update, and the previous version is restored automatically if the new one does not start.
 
 ### Docker
 
