@@ -21,9 +21,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   password was reset or changed elsewhere – it is signed out instead. Renewing now needs a short-lived, signed proof that
   only the account page issues after your own password or 2FA change. As a side effect, changing your own password no
   longer signs you out when the page had been open for more than 30 minutes.
+- **Datasheet and image downloads** only connect to public internet addresses. A datasheet link pointing to the server
+  itself or to the home network (router, NAS, `169.254.169.254`) is no longer fetched – also not via a redirect or a
+  host name that resolves to such an address. The check happens on every connection, so it also covers DNS tricks.
+  Downloads no longer use an HTTP proxy, because the target address could not be checked through one.
 
 ### Fixed
 
+- **Downloads of datasheets and images** stop at 25 MB while reading instead of loading the whole response into memory
+  first, and give up after 60 seconds in total – a server sending endless or very slow data can no longer tie them up.
 - **Scan photos** are no longer decoded at full resolution first. JPEGs are scaled down while decoding, so a 50 MP photo
   needs about 60 MB instead of 250 MB (200 MP: 66 MB instead of over 800 MB). Images that would still exceed 40 MP –
   for example a small PNG that unpacks to gigabytes – are rejected with a message, and at most two photos are read at
