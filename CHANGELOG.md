@@ -57,6 +57,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   suggestion no longer come out too low. Order quantities follow when lines are excluded or the number of boards changes.
 - **Scan labels:** a fast double-click on *Stock in* no longer books the quantity twice or creates the part twice, and
   *Undo* can no longer reduce the stock twice.
+- **Quick add:** a fast double-click on *Undo* no longer reduces the stock twice. Two texts that were always German
+  ("… angehängt", "(jetzt …)") are now translated.
 - **Scan labels:** Mouser data is only used when the Mouser number or the manufacturer part number matches the label
   exactly. Before, the first search result was taken, so a label for a part Mouser doesn't sell (e.g. from LCSC) could
   create an unrelated part. Without an exact match the part is created with the part number from the label only.
