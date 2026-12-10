@@ -29,7 +29,12 @@ window.pinventory = {
     scanner: {
         stream: null,
         timer: null,
-        last: { text: "", time: 0 },
+        /** Zählt die Kamerastarts – eine Erkennungsschleife eines früheren Starts beendet sich damit selbst. */
+        run: 0,
+        /** Code-Text → Anzahl Bilder in Folge, in denen er nicht mehr zu sehen war. */
+        seen: new Map(),
+        /** ~2 s bei 4 Bildern pro Sekunde: kurze Aussetzer (Spiegelung, Unschärfe) zählen nicht als weg. */
+        goneAfterFrames: 8,
 
         /** "ok", "insecure" (kein HTTPS), "nocamera" oder "unsupported". */
         async check() {
@@ -63,23 +68,41 @@ window.pinventory = {
             const supported = await BarcodeDetector.getSupportedFormats();
             const formats = ["data_matrix", "qr_code", "code_128", "pdf417"].filter((f) => supported.includes(f));
             const detector = new BarcodeDetector({ formats });
+            const run = ++this.run;
             const tick = async () => {
-                if (!this.stream) return;
+                if (!this.stream || run !== this.run) return;
                 try {
-                    const codes = await detector.detect(video);
-                    // 2D-Codes zuerst (enthalten alle Angaben), denselben Code nicht mehrfach melden.
-                    const code = codes.sort((a, b) => (a.format === "code_128") - (b.format === "code_128"))[0];
-                    const now = Date.now();
-                    if (code && !(code.rawValue === this.last.text && now - this.last.time < 4000)) {
-                        this.last = { text: code.rawValue, time: now };
+                    const codes = (await detector.detect(video)).filter((c) => c.rawValue);
+                    const visible = new Set(codes.map((c) => c.rawValue));
+                    // 2D-Codes enthalten alle Angaben – Strichcodes nur melden, wenn kein 2D-Code im Bild ist.
+                    const twoD = codes.filter((c) => c.format !== "code_128");
+                    const fresh = [...new Set((twoD.length ? twoD : codes).map((c) => c.rawValue))]
+                        .filter((text) => !this.seen.has(text));
+                    this.remember(visible);
+                    if (fresh.length) {
                         navigator.vibrate?.(60);
-                        await dotnet.invokeMethodAsync("OnCodeScanned", code.rawValue);
+                        await dotnet.invokeMethodAsync("OnCodesScanned", fresh);
                     }
                 } catch { /* Bild noch nicht bereit */ }
-                this.timer = setTimeout(tick, 250);
+                if (this.stream && run === this.run) this.timer = setTimeout(tick, 250);
             };
             tick();
             return "ok";
+        },
+
+        /**
+         * Merkt sich, welche Codes gerade im Bild sind. Ein Code gilt erst wieder als neu, wenn er
+         * mehrere Bilder in Folge gefehlt hat – ein liegen gelassenes Etikett wird so nur einmal gemeldet,
+         * egal wie lange es vor der Kamera liegt. Gezählt wird in Bildern statt Sekunden, damit eine
+         * langsame Auswertung auf dem Server (Mouser-Abfrage) nicht als "verschwunden" zählt.
+         */
+        remember(visible) {
+            for (const [text, missed] of this.seen) {
+                if (visible.has(text)) this.seen.set(text, 0);
+                else if (missed + 1 >= this.goneAfterFrames) this.seen.delete(text);
+                else this.seen.set(text, missed + 1);
+            }
+            for (const text of visible) if (!this.seen.has(text)) this.seen.set(text, 0);
         },
 
         stop() {
@@ -87,6 +110,7 @@ window.pinventory = {
             this.timer = null;
             this.stream?.getTracks().forEach((t) => t.stop());
             this.stream = null;
+            this.seen.clear();
         },
     },
 };

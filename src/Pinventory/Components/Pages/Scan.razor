@@ -123,6 +123,13 @@
                     </tbody>
                 </MudSimpleTable>
 
+                @if (repeatedLabel)
+                {
+                    <MudAlert Severity="Severity.Info" Dense="true" Class="mt-3">
+                        @L("Dieses Etikett wurde gerade schon eingelagert. Ist es eine weitere Tüte, mit „Einlagern“ bestätigen.")
+                    </MudAlert>
+                }
+
                 <div class="d-flex align-center gap-2 flex-wrap mt-4">
                     <MudNumericField T="int" @bind-Value="quantity" Label="@L("Menge")" Min="1" Variant="Variant.Outlined" Margin="Margin.Dense"
                                      Style="max-width: 9rem" />
@@ -194,6 +201,8 @@
     private ScanMatch? pending;
     private int quantity = 1;
     private bool autoStock;
+    private string? lastAutoStocked;
+    private bool repeatedLabel;
     private bool cameraOn;
     private string cameraState = "unknown";
     private string? cameraHint;
@@ -227,8 +236,14 @@
 
     // ---- Eingang: Kamera, Foto, Scannerfeld ----
 
+    /// <summary>Neu ins Kamerabild gekommene Codes (ein Etikett, das liegen bleibt, meldet der Browser nur einmal).</summary>
     [JSInvokable]
-    public Task OnCodeScanned(string text) => InvokeAsync(() => HandleCodeAsync(text));
+    public Task OnCodesScanned(string[] codes) => InvokeAsync(async () =>
+    {
+        await HandleCodesAsync(codes);
+        // Aufrufe aus JavaScript rendern nicht von selbst neu – sonst bliebe "Wird eingelagert …" stehen.
+        StateHasChanged();
+    });
 
     private async Task ToggleCameraAsync()
     {
@@ -275,11 +290,17 @@
             Snackbar.Add(L("Kein Code erkannt – näher heran, scharf stellen und für gutes Licht sorgen."), Severity.Warning);
             return;
         }
-        // Box-Etikett zuerst (setzt den Lagerort), dann das Bauteil-Etikett.
+        await HandleCodesAsync(codes);
+    }
+
+    /// <summary>
+    /// Mehrere Codes aus einem Bild: Box-Etikett zuerst (setzt den Lagerort), dann das erste Bauteil-Etikett.
+    /// </summary>
+    private async Task HandleCodesAsync(IEnumerable<string> codes)
+    {
         foreach (var code in codes.OrderBy(c => LabelParser.Parse(c).Source == LabelSource.Location ? 0 : 1))
         {
-            await HandleCodeAsync(code);
-            if (pending is not null) break;
+            if (await HandleCodeAsync(code)) break;
         }
     }
 
@@ -298,10 +319,11 @@
 
     // ---- Verarbeitung ----
 
-    private async Task HandleCodeAsync(string text)
+    /// <summary>Verarbeitet einen Code; true, wenn es ein Bauteil-Etikett war.</summary>
+    private async Task<bool> HandleCodeAsync(string text)
     {
         var label = LabelParser.Parse(text);
-        if (label.Source == LabelSource.Unknown) return;
+        if (label.Source == LabelSource.Unknown) return false;
 
         if (label.Source == LabelSource.Location)
         {
@@ -309,20 +331,22 @@
             if (node is null)
             {
                 Snackbar.Add(L("Lagernummer „{0}“ nicht gefunden.", label.LocationCode ?? ""), Severity.Warning);
-                return;
+                return false;
             }
             locationId = node.Id;
             Snackbar.Add(L("Lagerort: {0}", locationPaths.GetValueOrDefault(node.Id) ?? node.Name), Severity.Info);
             StateHasChanged();
-            return;
+            return false;
         }
 
         busy = true;
         busyText = Mouser.IsConfigured ? L("Suche im Lager und bei Mouser …") : L("Suche im Lager …");
+        repeatedLabel = false;
         StateHasChanged();
+        ScanMatch match;
         try
         {
-            pending = await Scanner.ResolveAsync(label);
+            pending = match = await Scanner.ResolveAsync(label);
             quantity = Math.Max(1, label.Quantity ?? 1);
         }
         finally
@@ -331,7 +355,21 @@
         }
         StateHasChanged();
 
-        if (autoStock && pending.IsKnown && label.Quantity is > 0) await StockInAsync();
+        if (autoStock && match.IsKnown && label.Quantity is > 0)
+        {
+            // Dasselbe Etikett direkt noch einmal (Handscanner liest doppelt, Kamera neu gestartet, Etikett kurz
+            // aus dem Bild und zurück): nicht still ein zweites Mal buchen, sondern bestätigen lassen.
+            if (text == lastAutoStocked)
+            {
+                repeatedLabel = true;
+            }
+            else
+            {
+                lastAutoStocked = text;
+                await StockInAsync();
+            }
+        }
+        return true;
     }
 
     private async Task StockInAsync()
@@ -353,7 +391,11 @@
                     : L("{0} Stück „{1}“ eingelagert – Bestand jetzt {2}.", result.Quantity, result.Title, result.Total),
                 Severity.Success);
             // Nur verwerfen, wenn inzwischen kein neues Etikett gescannt wurde.
-            if (ReferenceEquals(pending, match)) pending = null;
+            if (ReferenceEquals(pending, match))
+            {
+                pending = null;
+                repeatedLabel = false;
+            }
             if (result.Created)
             {
                 await using var db = await DbFactory.CreateDbContextAsync();
@@ -367,7 +409,11 @@
         }
     }
 
-    private void Discard() => pending = null;
+    private void Discard()
+    {
+        pending = null;
+        repeatedLabel = false;
+    }
 
     private async Task UndoAsync(LogEntry entry)
     {
