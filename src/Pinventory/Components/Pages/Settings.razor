@@ -11,7 +11,7 @@
 </MudText>
 
 <MudTabs Outlined="true" Rounded="true" Border="true" TabPanelsClass="pa-4" ActivePanelIndex="activeIndex"
-         ActivePanelIndexChanged="OnTabChanged" KeepPanelsAlive="false">
+         OnPreviewInteraction="OnTabInteraction" KeepPanelsAlive="false">
     <MudTabPanel Text="@L("Allgemein")" Icon="@Icons.Material.Filled.Tune">
         <GeneralSettings />
     </MudTabPanel>
@@ -42,10 +42,19 @@
     protected override void OnParametersSet() =>
         activeIndex = Math.Max(0, Array.IndexOf(Tabs, (Tab ?? "general").ToLowerInvariant()));
 
-    private void OnTabChanged(int index)
+    /// <summary>
+    /// Nur echte Klicks auf einen Reiter ändern die Adresse. ActivePanelIndexChanged meldet MudTabs auch beim Abbau
+    /// der Seite (Wegnavigieren, Verbindungsende, Ende des Vorab-Renderns), wenn es die Reiter entfernt – ein
+    /// NavigateTo in dem Moment scheitert mit JSDisconnectedException bzw. ObjectDisposedException im Log.
+    /// </summary>
+    private Task OnTabInteraction(TabInteractionEventArgs e)
     {
+        var index = e.PanelIndex;
+        if (e.InteractionType != TabInteractionType.Activate || index < 0 || index >= Tabs.Length || index == activeIndex)
+            return Task.CompletedTask;
         activeIndex = index;
         // Adresse mitführen, damit ein Neuladen bzw. ein Link wieder auf demselben Reiter landet.
         Nav.NavigateTo($"settings/{Tabs[index]}", replace: true);
+        return Task.CompletedTask;
     }
 }
