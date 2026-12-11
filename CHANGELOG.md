@@ -7,6 +7,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- **Website:** new design with a section per main feature (part page, label scanning, locations, projects), a light
+  and dark theme that follows the system, and the new features since 1.0. For search engines: share images per
+  language, an image sitemap, structured data for the app and the FAQ, a web manifest and optional Google Search
+  Console verification through the repository variable `GOOGLE_SITE_VERIFICATION`.
+
+## [1.2.0] - 2026-12-11
+
+### Changed
+
 - **Part page:** one card per package with its stock, Mouser details and prices instead of two separate lists. *Stock in* is
   a labelled button (also for packages without stock), quantities can be typed in directly (booked as a correction), and the
   master data is shown compactly with the form behind *Edit*. Short hints explain *Value* and *Attributes*.
@@ -156,6 +165,7 @@ The first public release.
 - **Website** at [pinventory.cuban8io.net](https://pinventory.cuban8io.net) and an English and German README.
 - Light and dark theme.
 
-[Unreleased]: https://github.com/cuban8IO/pinventory/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/cuban8IO/pinventory/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/cuban8IO/pinventory/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/cuban8IO/pinventory/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/cuban8IO/pinventory/releases/tag/v1.0.0

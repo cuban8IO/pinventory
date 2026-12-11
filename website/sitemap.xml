@@ -1,21 +1,71 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">
   <url>
     <loc>https://pinventory.cuban8io.net/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://pinventory.cuban8io.net/"/>
     <xhtml:link rel="alternate" hreflang="de" href="https://pinventory.cuban8io.net/de/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://pinventory.cuban8io.net/"/>
-    <lastmod>2026-11-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>1.0</priority>
+    <lastmod>2026-12-11</lastmod>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/dashboard.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/part.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/shelf.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/project.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/parts.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/quick-add.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/movements.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/labels.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/settings.png</image:loc>
+    </image:image>
   </url>
   <url>
     <loc>https://pinventory.cuban8io.net/de/</loc>
     <xhtml:link rel="alternate" hreflang="en" href="https://pinventory.cuban8io.net/"/>
     <xhtml:link rel="alternate" hreflang="de" href="https://pinventory.cuban8io.net/de/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://pinventory.cuban8io.net/"/>
-    <lastmod>2026-11-30</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.9</priority>
+    <lastmod>2026-12-11</lastmod>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/de/dashboard.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/de/part.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/de/shelf.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/de/project.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/de/parts.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/de/quick-add.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/de/movements.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/de/labels.png</image:loc>
+    </image:image>
+    <image:image>
+      <image:loc>https://pinventory.cuban8io.net/screenshots/de/settings.png</image:loc>
+    </image:image>
   </url>
 </urlset>
