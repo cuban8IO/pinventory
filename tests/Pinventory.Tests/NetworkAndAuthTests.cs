@@ -50,6 +50,9 @@ public class AuthSetupTests
     [InlineData("//evil.example")]
     [InlineData("/\\evil.example")]
     [InlineData("parts")]
+    [InlineData("/parts\r\nSet-Cookie: x=1")]   // Steuerzeichen: LocalRedirect würde mit Fehler 500 abbrechen
+    [InlineData("/parts\tlist")]
+    [InlineData("/\u0000")]
     public void Foreign_return_urls(string? url) => Assert.False(AuthSetup.IsLocal(url));
 
     [Fact]
