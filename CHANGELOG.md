@@ -5,6 +5,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- **Website:** new design with a section per main feature (part page, label scanning, locations, projects), a light
+  and dark theme that follows the system, and the new features since 1.0. For search engines: share images per
+  language, an image sitemap, structured data for the app and the FAQ, a web manifest and optional Google Search
+  Console verification through the repository variable `GOOGLE_SITE_VERIFICATION`.
+
 ## [1.2.0] - 2026-12-11
 
 ### Changed
