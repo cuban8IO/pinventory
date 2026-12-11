@@ -7,7 +7,7 @@
     <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
     <UserSecretsId>598737c1-51ff-4892-9665-3ea0c6df2473</UserSecretsId>
     <!-- Release-Builds setzen die Version per -p:Version=… (siehe .github/workflows). -->
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Product>Pinventory</Product>
     <Authors>Niklas Fischbach</Authors>
     <RepositoryUrl>https://github.com/cuban8IO/pinventory</RepositoryUrl>
