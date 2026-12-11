@@ -82,6 +82,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Scan labels:** Mouser data is only used when the Mouser number or the manufacturer part number matches the label
   exactly. Before, the first search result was taken, so a label for a part Mouser doesn't sell (e.g. from LCSC) could
   create an unrelated part. Without an exact match the part is created with the part number from the label only.
+- **Mouser:**
+  - Without a confirmed Mouser hit, a scanned label no longer stores its supposed Mouser number. The label's number is
+    only a guess (`123-…` in the customer field) and can belong to another distributor or the customer.
+  - Looking up a part by its Mouser number only accepts a result with exactly that number (case, dashes and spaces
+    ignored). Before, the first result of any other part could be taken, so a refresh could copy foreign data onto a
+    part.
+  - The search cache now drops expired answers and keeps at most 500. Before it only grew.
+  - *Ordered at Mouser* is stored without language and shown in the language of whoever looks at it. Before it was
+    stored in the language of the first request, or of the server for the nightly refresh.
 
 ## [1.1.0] - 2026-11-30
 

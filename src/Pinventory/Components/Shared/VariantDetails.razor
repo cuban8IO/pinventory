@@ -65,7 +65,7 @@
             @Fact(L("Mouser-Kategorie"), info?.Category)
             @Fact(L("Mindestmenge"), info?.MinOrderQuantity is int min ? L("{0} (Vielfaches {1})", min, info.OrderMultiple ?? 1) : null)
             @Fact(L("Verpackung"), info?.Packaging is { } pack ? (info.StandardPackQuantity is int spq ? L("{0} à {1} Stk.", pack, spq) : pack) : null)
-            @Fact(L("Bestellt bei Mouser"), info?.OnOrder)
+            @Fact(L("Bestellt bei Mouser"), MouserClient.DisplayOnOrder(info?.OnOrder))
             @Fact(L("Nachfolger"), info?.SuggestedReplacement)
             @Fact(L("Gewicht"), info?.UnitWeightKg is decimal w ? (w * 1000).ToString("0.###") + " g" : null)
             @Fact(L("Ursprungsland"), info?.CountryOfOrigin)

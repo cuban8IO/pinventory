@@ -58,6 +58,8 @@ public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> option
 {
     private static readonly ConcurrentDictionary<string, (DateTime Time, MouserSearchResult Result)> Cache = new();
     private static readonly TimeSpan CacheDuration = TimeSpan.FromDays(1);
+    /// <summary>Höchstzahl der zwischengespeicherten Antworten – darüber fliegen die ältesten raus.</summary>
+    private const int CacheLimit = 500;
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
     // Drosselung: höchstens 30 Abfragen je 60 Sekunden – gilt für alle Instanzen gemeinsam.
@@ -95,9 +97,14 @@ public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> option
         var key = $"P|{number.ToUpperInvariant()}";
         if (bypassCache) Cache.TryRemove(key, out _);
         var result = await QueryAsync("search/partnumber", key, body, number, ct);
-        return result.Parts.FirstOrDefault(p => p.MouserPartNumber.Equals(number, StringComparison.OrdinalIgnoreCase))
-               ?? result.Parts.FirstOrDefault();
+        // Nur ein Treffer mit genau dieser Nummer (Groß-/Kleinschreibung, Bindestriche und Leerzeichen egal). Mouser liefert
+        // bei unbekannter Nummer teils andere Teile – deren Daten würden sonst bei der Aktualisierung übernommen.
+        var wanted = Normalize(number);
+        return result.Parts.FirstOrDefault(p => Normalize(p.MouserPartNumber) == wanted);
     }
+
+    private static string Normalize(string number) =>
+        new(number.Where(char.IsLetterOrDigit).Select(char.ToUpperInvariant).ToArray());
 
     /// <summary>Prüft einen (noch nicht gespeicherten) Schlüssel mit einer kleinen Suche. Null = in Ordnung, sonst Fehlermeldung.</summary>
     public async Task<string?> TestKeyAsync(string? apiKey = null, CancellationToken ct = default)
@@ -138,7 +145,11 @@ public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> option
                 .Select(ToPart)
                 .ToList();
             var result = new MouserSearchResult(parts, dto?.SearchResults?.NumberOfResult ?? parts.Count, null);
-            if (cacheKey is not null) Cache[cacheKey] = (DateTime.UtcNow, result);
+            if (cacheKey is not null)
+            {
+                Cache[cacheKey] = (DateTime.UtcNow, result);
+                PruneCache();
+            }
             return result;
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -150,6 +161,21 @@ public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> option
             logger.LogWarning("Mouser-Abfrage fehlgeschlagen: {Message}", ex.Message);
             return MouserSearchResult.Fail(L("Mouser ist gerade nicht erreichbar."));
         }
+    }
+
+    /// <summary>
+    /// Entfernt abgelaufene Einträge und hält den Cache unter <see cref="CacheLimit"/> – bisher wurden abgelaufene
+    /// Antworten nur beim Lesen ignoriert, aber nie gelöscht, der Speicher wuchs also mit jeder neuen Suche.
+    /// </summary>
+    private static void PruneCache()
+    {
+        var now = DateTime.UtcNow;
+        foreach (var (key, entry) in Cache)
+            if (now - entry.Time >= CacheDuration) Cache.TryRemove(key, out _);
+        var excess = Cache.Count - CacheLimit;
+        if (excess <= 0) return;
+        foreach (var key in Cache.OrderBy(e => e.Value.Time).Take(excess).Select(e => e.Key).ToList())
+            Cache.TryRemove(key, out _);
     }
 
     /// <summary>Wartet, bis eine weitere Abfrage ins Minutenlimit passt.</summary>
@@ -177,6 +203,26 @@ public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> option
         }
     }
 
+    /// <summary>
+    /// Anzeige der Mouser-Bestellungen ("1000@2027-01-15; 500") in der Sprache des Nutzers: "1.000 am 15.01.2027; 500".
+    /// Texte aus früheren Versionen (schon formatiert) bleiben unverändert.
+    /// </summary>
+    public static string? DisplayOnOrder(string? stored)
+    {
+        if (string.IsNullOrWhiteSpace(stored)) return null;
+        var parts = new List<string>();
+        foreach (var item in stored.Split(';', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+        {
+            var pieces = item.Split('@');
+            if (!int.TryParse(pieces[0], NumberStyles.None, CultureInfo.InvariantCulture, out var quantity)) return stored;
+            if (pieces.Length == 1) parts.Add(quantity.ToString("N0", CultureInfo.CurrentCulture));
+            else if (pieces.Length == 2 && DateTime.TryParseExact(pieces[1], "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+                parts.Add(L("{0:N0} am {1:d}", quantity, date));
+            else return stored;
+        }
+        return string.Join("; ", parts);
+    }
+
     private static int? Int(string? s) =>
         int.TryParse((s ?? "").Replace(".", "").Replace(",", "").Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ? n : null;
 
@@ -187,12 +233,16 @@ public class MouserClient(HttpClient http, IOptionsMonitor<MouserOptions> option
         var breaks = (p.PriceBreaks ?? [])
             .Where(b => b.Quantity > 0 && b.RawPrice is > 0)
             .OrderBy(b => b.Quantity)
-            .Select(b => new MouserPriceBreak(b.Quantity, b.RawPrice!.Value, b.Currency, b.Price ?? b.RawPrice.Value.ToString("0.000", CultureInfo.CurrentCulture)))
+            .Select(b => new MouserPriceBreak(b.Quantity, b.RawPrice!.Value, b.Currency,
+                b.Price ?? $"{b.RawPrice.Value.ToString("0.000", CultureInfo.InvariantCulture)} {b.Currency}".Trim()))
             .ToList();
 
+        // Das Ergebnis landet im gemeinsamen Cache und in der Datenbank – also ohne Sprache der aktuellen Anfrage speichern.
         var onOrder = (p.AvailabilityOnOrder ?? [])
             .Where(o => o.Quantity > 0)
-            .Select(o => o.Date is DateTime d ? L("{0:N0} am {1:d}", o.Quantity, d) : o.Quantity.ToString("N0", CultureInfo.CurrentCulture))
+            .Select(o => o.Date is DateTime d
+                ? $"{o.Quantity.ToString(CultureInfo.InvariantCulture)}@{d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)}"
+                : o.Quantity.ToString(CultureInfo.InvariantCulture))
             .ToList();
 
         var compliance = (p.ProductCompliance ?? [])
