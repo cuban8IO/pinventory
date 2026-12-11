@@ -1,3 +1,4 @@
+using System.Text;
 using Pinventory.Services;
 
 namespace Pinventory.Tests;
@@ -93,5 +94,83 @@ public class BomImportTests
 
         Assert.Empty(table.Headers);
         Assert.Empty(BomImport.BuildLines(table, []));
+    }
+
+    // ---------- Datei lesen ----------
+
+    [Fact]
+    public void Decode_reads_utf8()
+    {
+        const string text = "Wert;Menge\n100µF;2\n";
+
+        Assert.Equal(text, BomImport.Decode(Encoding.UTF8.GetBytes(text)));
+    }
+
+    [Fact]
+    public void Decode_reads_utf16_with_byte_order_mark()
+    {
+        const string text = "Wert\t€\n";
+
+        Assert.Equal(text, BomImport.Decode([.. Encoding.Unicode.GetPreamble(), .. Encoding.Unicode.GetBytes(text)]));
+        Assert.Equal(text, BomImport.Decode([.. Encoding.BigEndianUnicode.GetPreamble(), .. Encoding.BigEndianUnicode.GetBytes(text)]));
+    }
+
+    [Fact]
+    public void Decode_falls_back_to_windows_1252()
+    {
+        // Älterer Excel-Export: „a“ – € ä in Windows-1252, kein gültiges UTF-8
+        byte[] bytes = [0x93, (byte)'a', 0x94, (byte)' ', 0x96, (byte)' ', 0x80, (byte)' ', 0xE4];
+
+        Assert.Equal("“a” – € ä", BomImport.Decode(bytes));
+    }
+
+    [Theory]
+    [InlineData("sep=;\nValue;Qty\n10k;2\n")]
+    [InlineData("sep=;\r\nValue;Qty\r\n10k;2\r\n")]
+    [InlineData("SEP=;\nValue;Qty\n10k;2")]
+    public void Excel_separator_line_sets_the_delimiter_and_is_skipped(string content)
+    {
+        var table = BomImport.Parse(content);
+
+        Assert.Equal(["Value", "Qty"], table.Headers);
+        Assert.Equal(["10k", "2"], Assert.Single(table.Rows));
+    }
+
+    [Fact]
+    public void Quote_inside_a_value_stays_a_character()
+    {
+        var table = BomImport.Parse("Value,Footprint,Qty\nHeader 0.1\" 1x04,PinHeader_1x04,1\n10k,R_0805,2\n");
+
+        Assert.Equal(2, table.Rows.Count);
+        Assert.Equal(["Header 0.1\" 1x04", "PinHeader_1x04", "1"], table.Rows[0]);
+        Assert.Equal(["10k", "R_0805", "2"], table.Rows[1]);
+    }
+
+    [Fact]
+    public void Old_mac_line_endings()
+    {
+        var table = BomImport.Parse("Value,Qty\r10k,2\r22k,3\r");
+
+        Assert.Equal(["Value", "Qty"], table.Headers);
+        Assert.Equal(2, table.Rows.Count);
+        Assert.Equal(["22k", "3"], table.Rows[1]);
+    }
+
+    [Fact]
+    public void Spaces_before_a_quoted_field_are_dropped()
+    {
+        var table = BomImport.Parse("Reference,Value\n \"R1,R2\", \"10k\"\n");
+
+        Assert.Equal(["R1,R2", "10k"], Assert.Single(table.Rows));
+    }
+
+    [Fact]
+    public void Quoted_field_may_span_lines()
+    {
+        var table = BomImport.Parse("Value;Note\n10k;\"first\r\nsecond\"\n22k;\n");
+
+        Assert.Equal(2, table.Rows.Count);
+        Assert.Equal("first\r\nsecond", table.Rows[0][1]);
+        Assert.Equal(["22k", ""], table.Rows[1]);
     }
 }
