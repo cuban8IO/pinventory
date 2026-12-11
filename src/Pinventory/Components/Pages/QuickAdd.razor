@@ -124,7 +124,7 @@ else
                             <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined">
                                 <b>@match.Part!.Name @match.Part.Value</b> @L("gibt es schon")
                                 (@string.Join(", ", match.Part.Variants.Select(v => PackageName(v.PackageId) ?? L("ohne Bauform")))) –
-                                @L("wird als neue Bauform") <b>@(PackageName(packageId) ?? L("ohne Bauform"))</b> angehängt.
+                                @L("wird als neue Bauform angehängt:") <b>@(PackageName(packageId) ?? L("ohne Bauform"))</b>.
                             </MudAlert>
                         }
                     </MudItem>
@@ -213,13 +213,14 @@ else
                             }
                             else
                             {
-                                <span>+@e.Amount</span> <span class="mud-text-secondary">(jetzt @e.NewTotal)</span>
+                                <span>+@e.Amount</span> <span class="mud-text-secondary">@L("(jetzt {0})", e.NewTotal)</span>
                             }
                         </td>
                         <td>@(e.LocationId is int l ? LocationPath(l) : "")</td>
                         <td>
                             <MudTooltip Text="@L("Rückgängig")">
-                                <MudIconButton Icon="@Icons.Material.Filled.Undo" Size="Size.Small" tabindex="-1" OnClick="() => UndoAsync(e)" />
+                                <MudIconButton Icon="@Icons.Material.Filled.Undo" Size="Size.Small" tabindex="-1" OnClick="() => UndoAsync(e)"
+                                               Disabled="@undoing.Contains(e)" />
                             </MudTooltip>
                         </td>
                     </tr>
@@ -252,6 +253,8 @@ else
 
     private bool loaded;
     private bool saving;
+    /// <summary>Einträge, deren Rückgängigmachen gerade läuft – ein Doppelklick bucht sonst zweimal.</summary>
+    private readonly HashSet<LogEntry> undoing = new(ReferenceEqualityComparer.Instance);
     private bool focusPending;
     private bool focusRowPending;
     private int rowVersion;
@@ -652,6 +655,21 @@ else
     };
 
     private async Task UndoAsync(LogEntry entry)
+    {
+        // Vor dem Buchen sperren: ein zweiter Klick, solange der erste läuft, würde den Bestand noch einmal verringern.
+        // Ist der Eintrag schon weg (Klick kam erst nach dem ersten Rückgängigmachen an), gibt es nichts mehr zu tun.
+        if (!log.Any(e => ReferenceEquals(e, entry)) || !undoing.Add(entry)) return;
+        try
+        {
+            await UndoEntryAsync(entry);
+        }
+        finally
+        {
+            undoing.Remove(entry);
+        }
+    }
+
+    private async Task UndoEntryAsync(LogEntry entry)
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         switch (entry.Kind)
