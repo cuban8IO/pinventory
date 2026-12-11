@@ -2,21 +2,38 @@ name: Release
 
 # Stable release: push a tag like v1.0.0
 #   git tag v1.0.0 && git push origin v1.0.0
+# A tag with a suffix (v1.2.0-rc.1, v1.2.0-beta.2) becomes a pre-release: GitHub does not mark it as the latest
+# release, so neither "update" nor the Docker tag "latest" pick it up.
 on:
   push:
     tags: ["v*"]
 
-permissions:
-  contents: write
-  packages: write
+# Each job gets only what it needs.
+permissions: {}
 
 env:
   IMAGE: ghcr.io/cuban8io/pinventory
 
 jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+    steps:
+      - name: Version from tag
+        id: version
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$version" == *-* ]]; then echo "prerelease=true"; else echo "prerelease=false"; fi >> "$GITHUB_OUTPUT"
+
   packages:
     name: Linux packages
+    needs: version
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -24,22 +41,29 @@ jobs:
         with:
           dotnet-version: "10.0.x"
 
-      - name: Version from tag
-        id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
       - name: Build packages
-        run: deploy/package.sh "${{ steps.version.outputs.version }}" dist
+        run: deploy/package.sh "${{ needs.version.outputs.version }}" dist
 
       - name: Release notes from CHANGELOG.md
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
-          awk -v v="${{ steps.version.outputs.version }}" '
+          awk -v v="$VERSION" '
             $0 ~ "^## \\[" v "\\]" { found = 1; next }
             found && /^## \[/ { exit }
             found && /^\[.*\]: / { exit }
             found { print }
           ' CHANGELOG.md > notes.md
-          cat >> notes.md <<'EOF'
+          if [[ "$PRERELEASE" == true ]]; then
+            cat >> notes.md <<'EOF'
+
+          ---
+          **Pre-release** – for testing. `update` and the Docker tag `latest` stay on the last stable release.
+          EOF
+            echo "- Docker: \`docker pull $IMAGE:$VERSION\`" >> notes.md
+          else
+            cat >> notes.md <<'EOF'
 
           ---
           **Install / update**
@@ -47,17 +71,26 @@ jobs:
           - Docker: `docker pull ghcr.io/cuban8io/pinventory:latest`
           - Existing LXC/Linux install: run `update`
           EOF
+          fi
 
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: |
+          flags=()
+          [[ "$PRERELEASE" == true ]] && flags+=(--prerelease)
           gh release create "$GITHUB_REF_NAME" dist/*.tar.gz dist/install.sh dist/SHA256SUMS \
-            --title "Pinventory ${{ steps.version.outputs.version }}" --notes-file notes.md --verify-tag
+            --title "Pinventory $VERSION" --notes-file notes.md --verify-tag "${flags[@]}"
 
   docker:
     name: Docker image
+    needs: version
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
     steps:
       - uses: actions/checkout@v4
       - uses: docker/setup-qemu-action@v3
@@ -68,18 +101,15 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Version from tag
-        id: version
-        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
-
       - uses: docker/build-push-action@v6
         with:
           context: .
           platforms: linux/amd64,linux/arm64
           push: true
-          build-args: VERSION=${{ steps.version.outputs.version }}
+          build-args: VERSION=${{ needs.version.outputs.version }}
+          # "latest" only for stable releases; an empty line is ignored.
           tags: |
-            ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
-            ${{ env.IMAGE }}:latest
+            ${{ env.IMAGE }}:${{ needs.version.outputs.version }}
+            ${{ needs.version.outputs.prerelease == 'false' && format('{0}:latest', env.IMAGE) || '' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

@@ -10,6 +10,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - **Part page:** one card per package with its stock, Mouser details and prices instead of two separate lists. *Stock in* is
   a labelled button (also for packages without stock), quantities can be typed in directly (booked as a correction), and the
   master data is shown compactly with the form behind *Edit*. Short hints explain *Value* and *Attributes*.
+- **Releases:** a tag with a suffix such as `v1.2.0-rc.1` is published as a GitHub pre-release and only as the Docker
+  tag with its version. The Docker tag `latest` and `update` stay on the last stable release. The build workflows give
+  each job only the permissions it needs.
 
 ### Security
 
