@@ -1,5 +1,6 @@
 @using Microsoft.AspNetCore.Identity
 @inject UserManager<AppUser> Users
+@inject IServiceScopeFactory Scopes
 @inject AuthenticationStateProvider AuthState
 @inject ISnackbar Snackbar
 @inject IDialogService Dialogs
@@ -42,7 +43,7 @@ else
                                     <MudChip T="string" Size="Size.Small" Color="Color.Error" Variant="Variant.Outlined" Class="ml-1">@L("gesperrt")</MudChip>
                                 }
                             </td>
-                            <td>@(r.IsAdmin ? L("Administrator") : L("Benutzer"))</td>
+                            <td>@(r.IsAdmin ? L("Administrator") : RoleUser)</td>
                             <td>
                                 <MudIcon Icon="@(r.TwoFactor ? Icons.Material.Filled.CheckCircle : Icons.Material.Filled.RemoveCircleOutline)"
                                          Color="@(r.TwoFactor ? Color.Success : Color.Default)" Size="Size.Small" />
@@ -112,28 +113,67 @@ else
         await LoadAsync();
     }
 
+    /// <summary>
+    /// Rollenänderungen und Löschen laufen nacheinander (auch über mehrere Fenster bzw. Admins hinweg) und prüfen die
+    /// Zahl der Administratoren frisch in der Datenbank – sonst konnten zwei gleichzeitige Herabstufungen den letzten
+    /// Admin entfernen.
+    /// </summary>
+    private static readonly SemaphoreSlim AdminChanges = new(1, 1);
+
+    /// <summary>
+    /// UserManager mit eigenem, frischem DbContext. Der der Verbindung lebt so lange wie die Seite und liefert sonst
+    /// den Stand vom Laden der Liste – Änderungen scheitern dann an der Nebenläufigkeitsprüfung oder sehen alte Rollen.
+    /// </summary>
+    private sealed class Session(AsyncServiceScope scope) : IAsyncDisposable
+    {
+        public UserManager<AppUser> Users { get; } = scope.ServiceProvider.GetRequiredService<UserManager<AppUser>>();
+        public ValueTask DisposeAsync() => scope.DisposeAsync();
+    }
+
+    private Session OpenSession() => new(Scopes.CreateAsyncScope());
+
+    /// <summary>Rolle in der Liste: im Deutschen gleich der Überschrift „Benutzer“, im Englischen aber Einzahl.</summary>
+    private static string RoleUser => Loc.IsGerman ? "Benutzer" : "User";
+
     private async Task LoadAsync()
     {
-        var list = await Users.Users.OrderBy(u => u.UserName).ToListAsync();
+        await using var session = OpenSession();
+        var list = await session.Users.Users.OrderBy(u => u.UserName).ToListAsync();
         rows = [];
         foreach (var u in list)
-            rows.Add(new Row(u, await Users.IsInRoleAsync(u, Roles.Admin), u.TwoFactorEnabled,
+            rows.Add(new Row(u, await session.Users.IsInRoleAsync(u, Roles.Admin), u.TwoFactorEnabled,
                 u.LockoutEnd is { } end && end > DateTimeOffset.UtcNow));
     }
 
-    private int AdminCount => rows.Count(r => r.IsAdmin);
+    /// <summary>Lädt den Benutzer der Zeile frisch; null (mit Meldung), wenn es ihn nicht mehr gibt.</summary>
+    private async Task<AppUser?> FindAsync(Session session, Row r)
+    {
+        var user = await session.Users.FindByIdAsync(r.User.Id);
+        if (user is null) Snackbar.Add(L("\"{0}\" gibt es nicht mehr.", r.User.UserName!), Severity.Warning);
+        return user;
+    }
+
+    /// <summary>True, wenn <paramref name="user"/> laut Datenbank der einzige Administrator ist.</summary>
+    private static async Task<bool> IsLastAdminAsync(UserManager<AppUser> users, AppUser user) =>
+        await users.IsInRoleAsync(user, Roles.Admin)
+        && (await users.GetUsersInRoleAsync(Roles.Admin)).All(a => a.Id == user.Id);
+
+    /// <summary>Zeigt Fehler einer Identity-Operation an; true bei Erfolg.</summary>
+    private bool Check(IdentityResult result)
+    {
+        if (!result.Succeeded) Snackbar.Add(string.Join(" ", AccountHelper.Describe(result)), Severity.Error);
+        return result.Succeeded;
+    }
 
     private async Task CreateAsync()
     {
         var password = string.IsNullOrWhiteSpace(newPassword) ? AuthSetup.GeneratePassword() : newPassword;
         var user = new AppUser { UserName = newName!.Trim() };
-        var result = await Users.CreateAsync(user, password);
-        if (!result.Succeeded)
+        await using (var session = OpenSession())
         {
-            Snackbar.Add(string.Join(" ", AccountHelper.Describe(result)), Severity.Error);
-            return;
+            if (!Check(await session.Users.CreateAsync(user, password))) return;
+            if (newIsAdmin && !Check(await session.Users.AddToRoleAsync(user, Roles.Admin))) return;
         }
-        if (newIsAdmin) await Users.AddToRoleAsync(user, Roles.Admin);
         if (string.IsNullOrWhiteSpace(newPassword)) shownPassword = (user.UserName, password);
         Snackbar.Add(L("Benutzer \"{0}\" angelegt.", user.UserName), Severity.Success);
         newName = newPassword = null;
@@ -147,31 +187,43 @@ else
             L("Für \"{0}\" wird ein neues zufälliges Passwort erzeugt. Fortfahren?", r.User.UserName!), yesText: L("Zurücksetzen"), cancelText: L("Abbrechen"));
         if (ok != true) return;
         var password = AuthSetup.GeneratePassword();
-        await Users.RemovePasswordAsync(r.User);
-        var result = await Users.AddPasswordAsync(r.User, password);
-        if (!result.Succeeded)
+        await using (var session = OpenSession())
         {
-            Snackbar.Add(string.Join(" ", AccountHelper.Describe(result)), Severity.Error);
-            return;
+            if (await FindAsync(session, r) is not { } user) { await LoadAsync(); return; }
+            if (!Check(await session.Users.RemovePasswordAsync(user))) return;
+            if (!Check(await session.Users.AddPasswordAsync(user, password))) return;
+            await session.Users.SetLockoutEndDateAsync(user, null);
+            await session.Users.UpdateSecurityStampAsync(user);
         }
-        await Users.SetLockoutEndDateAsync(r.User, null);
-        await Users.UpdateSecurityStampAsync(r.User);
         shownPassword = (r.User.UserName!, password);
         await LoadAsync();
     }
 
     private async Task ToggleAdminAsync(Row r)
     {
-        if (r.IsAdmin && AdminCount <= 1)
+        await AdminChanges.WaitAsync();
+        try
         {
-            Snackbar.Add(L("Es muss mindestens einen Administrator geben."), Severity.Warning);
-            return;
+            await using var session = OpenSession();
+            if (await FindAsync(session, r) is not { } user) return;
+            var isAdmin = await session.Users.IsInRoleAsync(user, Roles.Admin);
+            if (isAdmin && await IsLastAdminAsync(session.Users, user))
+            {
+                Snackbar.Add(L("Es muss mindestens einen Administrator geben."), Severity.Warning);
+                return;
+            }
+            var result = isAdmin
+                ? await session.Users.RemoveFromRoleAsync(user, Roles.Admin)
+                : await session.Users.AddToRoleAsync(user, Roles.Admin);
+            if (!Check(result)) return;
+            await session.Users.UpdateSecurityStampAsync(user);
+            Snackbar.Add(L("Rolle von \"{0}\" geändert.", user.UserName!), Severity.Success);
         }
-        if (r.IsAdmin) await Users.RemoveFromRoleAsync(r.User, Roles.Admin);
-        else await Users.AddToRoleAsync(r.User, Roles.Admin);
-        await Users.UpdateSecurityStampAsync(r.User);
-        Snackbar.Add(L("Rolle von \"{0}\" geändert.", r.User.UserName!), Severity.Success);
-        await LoadAsync();
+        finally
+        {
+            AdminChanges.Release();
+            await LoadAsync();
+        }
     }
 
     private async Task ResetTwoFactorAsync(Row r)
@@ -180,22 +232,30 @@ else
             L("\"{0}\" kann sich danach nur mit dem Passwort anmelden und 2FA neu einrichten. Fortfahren?", r.User.UserName!),
             yesText: L("Zurücksetzen"), cancelText: L("Abbrechen"));
         if (ok != true) return;
-        await Users.SetTwoFactorEnabledAsync(r.User, false);
-        await Users.ResetAuthenticatorKeyAsync(r.User);
-        Snackbar.Add(L("2FA für \"{0}\" zurückgesetzt.", r.User.UserName!), Severity.Success);
+        await using (var session = OpenSession())
+        {
+            if (await FindAsync(session, r) is { } user
+                && Check(await session.Users.SetTwoFactorEnabledAsync(user, false))
+                && Check(await session.Users.ResetAuthenticatorKeyAsync(user)))
+                Snackbar.Add(L("2FA für \"{0}\" zurückgesetzt.", user.UserName!), Severity.Success);
+        }
         await LoadAsync();
     }
 
     private async Task UnlockAsync(Row r)
     {
-        await Users.SetLockoutEndDateAsync(r.User, null);
-        await Users.ResetAccessFailedCountAsync(r.User);
+        await using (var session = OpenSession())
+        {
+            if (await FindAsync(session, r) is { } user && Check(await session.Users.SetLockoutEndDateAsync(user, null)))
+                Check(await session.Users.ResetAccessFailedCountAsync(user));
+        }
         await LoadAsync();
     }
 
     private async Task DeleteAsync(Row r)
     {
-        if (r.IsAdmin && AdminCount <= 1)
+        // Schnelle Vorprüfung für die Meldung ohne Rückfrage; verbindlich ist die Prüfung unten.
+        if (r.IsAdmin && rows.Count(x => x.IsAdmin) <= 1)
         {
             Snackbar.Add(L("Es muss mindestens einen Administrator geben."), Severity.Warning);
             return;
@@ -203,8 +263,24 @@ else
         var ok = await Dialogs.ShowMessageBoxAsync(L("Benutzer löschen"), L("\"{0}\" wirklich löschen?", r.User.UserName!),
             yesText: L("Löschen"), cancelText: L("Abbrechen"));
         if (ok != true) return;
-        await Users.DeleteAsync(r.User);
-        Snackbar.Add(L("\"{0}\" gelöscht.", r.User.UserName!), Severity.Info);
-        await LoadAsync();
+
+        await AdminChanges.WaitAsync();
+        try
+        {
+            await using var session = OpenSession();
+            if (await FindAsync(session, r) is not { } user) return;
+            if (await IsLastAdminAsync(session.Users, user))
+            {
+                Snackbar.Add(L("Es muss mindestens einen Administrator geben."), Severity.Warning);
+                return;
+            }
+            if (Check(await session.Users.DeleteAsync(user)))
+                Snackbar.Add(L("\"{0}\" gelöscht.", user.UserName!), Severity.Info);
+        }
+        finally
+        {
+            AdminChanges.Release();
+            await LoadAsync();
+        }
     }
 }
