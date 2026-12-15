@@ -67,7 +67,37 @@ public class StorageLocation : ITreeNode
     public StorageLocation? Parent { get; set; }
     public List<StorageLocation> Children { get; set; } = [];
 
+    /// <summary>
+    /// Stellplatz einer Box auf ihrer Ebene. Boxen mit demselben Stellplatz stehen übereinander (Stapel, kleinste Nummer unten);
+    /// ohne Stellplatz steht die Box für sich. Ändert die Lagernummer nicht.
+    /// </summary>
+    [Range(1, 99, ErrorMessage = "Stellplatz zwischen 1 und 99.")]
+    public int? Slot { get; set; }
+
+    /// <summary>Box-Typ mit der Fach-Aufteilung; die Fächer sind Unterorte der Art <see cref="LocationKind.Fach"/>.</summary>
+    public int? BoxTypeId { get; set; }
+    public BoxType? BoxType { get; set; }
+
     public List<StockItem> Stock { get; set; } = [];
+}
+
+/// <summary>Vorlage für eine Box mit ihrer Fach-Aufteilung, z.B. "Sortimentskasten 4×6".</summary>
+public class BoxType
+{
+    public int Id { get; set; }
+
+    [Required(ErrorMessage = "Name ist erforderlich.")]
+    [MaxLength(100)]
+    public string Name { get; set; } = "";
+
+    [MaxLength(500)]
+    public string? Description { get; set; }
+
+    /// <summary>Raster der Fächer, siehe <see cref="BoxLayout"/> – z.B. "1,1,2/3,4,5".</summary>
+    [MaxLength(4000)]
+    public string Layout { get; set; } = "1";
+
+    public List<StorageLocation> Boxes { get; set; } = [];
 }
 
 public enum MountingType

@@ -176,6 +176,66 @@ kbd {
         box-shadow: var(--mud-elevation-4);
     }
 
+/* Stapel: mehrere Boxen auf einem Stellplatz übereinander. */
+.rack-stack {
+    display: flex;
+    flex-direction: column;
+    gap: .25rem;
+    min-width: 0;
+}
+
+    .rack-stack > .rack-tile {
+        flex: 1;
+        min-height: 3.5rem;
+        padding: .35rem .65rem;
+    }
+
+/* Fach-Raster einer Box (Box-Seite und Box-Typ-Editor). */
+.box-grid {
+    display: grid;
+    gap: .35rem;
+    overflow-x: auto;
+}
+
+.box-cell {
+    display: flex;
+    flex-direction: column;
+    gap: .1rem;
+    min-height: 3.75rem;
+    min-width: 0;
+    padding: .35rem .5rem;
+    border-radius: 6px;
+    border: 1px solid var(--mud-palette-lines-default);
+    background: var(--mud-palette-surface);
+    color: var(--mud-palette-text-primary);
+    text-decoration: none;
+    overflow: hidden;
+}
+
+a.box-cell:hover, button.box-cell:hover {
+    box-shadow: var(--mud-elevation-4);
+}
+
+button.box-cell {
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.box-cell.box-selected {
+    border: 2px solid var(--mud-palette-primary);
+    background: var(--mud-palette-primary-hover);
+}
+
+.box-cell.box-current {
+    outline: 3px solid var(--mud-palette-primary);
+    outline-offset: 1px;
+}
+
+.box-cell .rack-name, .box-cell .rack-count {
+    font-size: .75rem;
+}
+
 .rack-code {
     font-size: .75rem;
     font-variant-numeric: tabular-nums;

@@ -16,6 +16,7 @@ public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) 
     public DbSet<ProjectItem> ProjectItems => Set<ProjectItem>();
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<StorageLocation> StorageLocations => Set<StorageLocation>();
+    public DbSet<BoxType> BoxTypes => Set<BoxType>();
     public DbSet<Package> Packages => Set<Package>();
     public DbSet<AttributeDefinition> AttributeDefinitions => Set<AttributeDefinition>();
     public DbSet<PartAttributeValue> PartAttributeValues => Set<PartAttributeValue>();
@@ -36,6 +37,14 @@ public class PinventoryDbContext(DbContextOptions<PinventoryDbContext> options) 
             e.HasOne(l => l.Parent).WithMany(l => l.Children)
                 .HasForeignKey(l => l.ParentId).OnDelete(DeleteBehavior.Restrict);
             e.HasIndex(l => new { l.ParentId, l.Name });
+            e.HasOne(l => l.BoxType).WithMany(t => t.Boxes)
+                .HasForeignKey(l => l.BoxTypeId).OnDelete(DeleteBehavior.SetNull);
+        });
+
+        modelBuilder.Entity<BoxType>(e =>
+        {
+            e.HasIndex(t => t.Name).IsUnique();
+            e.Property(t => t.Name).UseCollation("NOCASE");
         });
 
         modelBuilder.Entity<Package>(e =>

@@ -1,0 +1,45 @@
+@* Fach-Raster einer Box: jedes Fach an seiner Stelle, eingefärbt nach Belegung wie in der Regalansicht. *@
+
+<div class="box-grid" style="grid-template-columns: repeat(@Layout.Columns, minmax(@MinWidth, 1fr))">
+    @foreach (var c in Layout.Compartments)
+    {
+        var node = Compartments.GetValueOrDefault(c.Number);
+        var i = node is null ? Occupancy.Empty : Info.GetValueOrDefault(node.Id) ?? Occupancy.Empty;
+        var css = i.Entries == 0 ? "rack-empty" : i.Low ? "rack-low" : "rack-ok";
+        var current = node is not null && node.Id == CurrentId ? "box-current" : "";
+        var style = $"grid-row: {c.Row + 1} / span {c.RowSpan}; grid-column: {c.Column + 1} / span {c.ColumnSpan}";
+        @if (node is null)
+        {
+            <div class="box-cell rack-empty" style="@style">
+                <span class="rack-code">@c.Number</span>
+            </div>
+        }
+        else
+        {
+            <a class="box-cell @css @current" style="@style" href="@Link(node)" title="@string.Join(", ", i.Titles)">
+                <span class="rack-code">@(node.Name.EndsWith($" {c.Number}") ? c.Number.ToString() : $"{c.Number} · {node.Name}")</span>
+                @if (i.Titles.Count > 0)
+                {
+                    <span class="rack-name">@string.Join(", ", i.Titles.Take(2))@(i.Titles.Count > 2 ? " …" : "")</span>
+                    <span class="rack-count">@L("{0} Stk.", i.Pieces)</span>
+                }
+            </a>
+        }
+    }
+</div>
+
+@code {
+    [Parameter, EditorRequired] public BoxLayout Layout { get; set; } = BoxLayout.Grid(1, 1);
+
+    /// <summary>Die Fächer der Box nach Nummer.</summary>
+    [Parameter] public IReadOnlyDictionary<int, StorageLocation> Compartments { get; set; } = new Dictionary<int, StorageLocation>();
+
+    [Parameter] public IReadOnlyDictionary<int, Occupancy> Info { get; set; } = new Dictionary<int, Occupancy>();
+
+    [Parameter, EditorRequired] public Func<StorageLocation, string> Link { get; set; } = _ => "";
+
+    /// <summary>Hervorgehobenes Fach, z.B. auf der Seite eines Fachs.</summary>
+    [Parameter] public int? CurrentId { get; set; }
+
+    [Parameter] public string MinWidth { get; set; } = "4.5rem";
+}

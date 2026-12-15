@@ -1,0 +1,267 @@
+@page "/box-types"
+@inject IDbContextFactory<PinventoryDbContext> DbFactory
+@inject IDialogService Dialogs
+@inject ISnackbar Snackbar
+
+<PageTitle>@L("Box-Typen · Pinventory")</PageTitle>
+
+<div class="d-flex align-center flex-wrap gap-2 mb-1">
+    <MudText Typo="Typo.h4">@L("Box-Typen")</MudText>
+    <MudSpacer />
+    <MudButton Href="locations" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Warehouse">@L("Lagerorte")</MudButton>
+</div>
+<MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
+    @L("Vorlagen für Boxen mit ihrer Fach-Aufteilung. Einer Box zugewiesen, legt der Typ ihre Fächer an – nummeriert zeilenweise von oben links, z.B.") <b>1-02-03-05</b> @L("= Fach 5 in Box 3.")
+</MudText>
+
+<MudGrid Spacing="3">
+    @* ---- Liste ---- *@
+    <MudItem xs="12" md="4">
+        <MudPaper Outlined="true" Class="pa-2">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" StartIcon="@Icons.Material.Filled.Add" OnClick="New" Class="mb-2">
+                @L("Neuer Box-Typ")
+            </MudButton>
+            @if (types.Count == 0)
+            {
+                <MudText Typo="Typo.body2" Class="mud-text-secondary pa-2">@L("Noch keine Box-Typen angelegt.")</MudText>
+            }
+            <MudList T="int" Dense="true" ReadOnly="false">
+                @foreach (var t in types)
+                {
+                    var type = t;
+                    var count = usage.GetValueOrDefault(type.Id);
+                    <MudListItem T="int" OnClick="() => Select(type)" Class="@(editId == type.Id ? "mud-selected-item mud-primary-text" : "")">
+                        <div class="d-flex align-center gap-2">
+                            <div class="flex-grow-1">
+                                <b>@type.Name</b>
+                                <MudText Typo="Typo.caption" Class="mud-text-secondary d-block">
+                                    @BoxLayout.Parse(type.Layout).Summary@(count > 0 ? " · " + Plural(count, "{0} Box", "{0} Boxen") : "")
+                                </MudText>
+                            </div>
+                        </div>
+                    </MudListItem>
+                }
+            </MudList>
+        </MudPaper>
+    </MudItem>
+
+    @* ---- Editor ---- *@
+    <MudItem xs="12" md="8">
+        <MudPaper Outlined="true" Class="pa-4">
+            <MudText Typo="Typo.subtitle1" Class="mb-3"><b>@(editId is null ? L("Neuer Box-Typ") : L("Box-Typ bearbeiten"))</b></MudText>
+            <MudGrid Spacing="2">
+                <MudItem xs="12" sm="6">
+                    <MudTextField @bind-Value="name" Label="@L("Name")" Placeholder="@L("z.B. Sortimentskasten 4×6")" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudNumericField T="int" Value="grid.Rows" ValueChanged="r => Resize(r, grid.Columns)" Label="@L("Zeilen")"
+                                     Min="1" Max="BoxLayout.MaxSize" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="6" sm="3">
+                    <MudNumericField T="int" Value="grid.Columns" ValueChanged="c => Resize(grid.Rows, c)" Label="@L("Spalten")"
+                                     Min="1" Max="BoxLayout.MaxSize" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudTextField @bind-Value="description" Label="@L("Beschreibung")" Placeholder="@L("z.B. Hersteller, Maße, Farbe")"
+                                  Variant="Variant.Outlined" Margin="Margin.Dense" />
+                </MudItem>
+            </MudGrid>
+
+            <div class="d-flex align-center flex-wrap gap-2 mt-4 mb-2">
+                <MudText Typo="Typo.body2"><b>@grid.Summary</b></MudText>
+                <MudSpacer />
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CallMerge"
+                           Disabled="@(selected.Count < 2)" OnClick="Merge">@L("Zusammenfassen")</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.CallSplit"
+                           Disabled="@(!SelectionHasMerged)" OnClick="Split">@L("Trennen")</MudButton>
+                <MudButton Size="Size.Small" Variant="Variant.Text" StartIcon="@Icons.Material.Filled.GridOn"
+                           OnClick="Reset">@L("Alle einzeln")</MudButton>
+            </div>
+            <div class="box-grid" style="grid-template-columns: repeat(@grid.Columns, minmax(2.5rem, 1fr))">
+                @foreach (var c in grid.Compartments)
+                {
+                    var number = c.Number;
+                    <button type="button" class="box-cell @(selected.Contains(number) ? "box-selected" : "")" @onclick="() => Toggle(number)"
+                            style="grid-row: @(c.Row + 1) / span @c.RowSpan; grid-column: @(c.Column + 1) / span @c.ColumnSpan; min-height: 2.75rem">
+                        <span class="rack-code">@number</span>
+                    </button>
+                }
+            </div>
+            <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">
+                @L("Fächer anklicken, um sie auszuwählen – mehrere nebeneinander lassen sich zu einem großen Fach zusammenfassen.")
+            </MudText>
+            @if (editId is int id && usage.GetValueOrDefault(id) > 0)
+            {
+                <MudAlert Severity="Severity.Info" Dense="true" Variant="Variant.Outlined" Class="mt-3">
+                    @L("Wird von {0} Boxen verwendet. Beim Speichern bekommen sie dieselbe Aufteilung; Fächer werden über die Nummer zugeordnet, und weggefallene Fächer müssen leer sein.", usage[id])
+                </MudAlert>
+            }
+
+            <div class="d-flex flex-wrap gap-2 mt-4">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Save" OnClick="SaveAsync">@L("Speichern")</MudButton>
+                @if (editId is not null)
+                {
+                    <MudButton Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.ContentCopy" OnClick="Duplicate">@L("Duplizieren")</MudButton>
+                    <MudSpacer />
+                    <MudButton Variant="Variant.Outlined" Color="Color.Error" StartIcon="@Icons.Material.Filled.Delete" OnClick="DeleteAsync">@L("Löschen")</MudButton>
+                }
+            </div>
+        </MudPaper>
+    </MudItem>
+</MudGrid>
+
+@code {
+    private List<BoxType> types = [];
+    private Dictionary<int, int> usage = [];
+
+    private int? editId;
+    private string? name;
+    private string? description;
+    private BoxLayout grid = BoxLayout.Grid(4, 6);
+    private HashSet<int> selected = [];
+
+    protected override async Task OnInitializedAsync() => await LoadAsync();
+
+    private async Task LoadAsync()
+    {
+        await using var db = await DbFactory.CreateDbContextAsync();
+        types = (await db.BoxTypes.AsNoTracking().ToListAsync()).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+        usage = await db.StorageLocations.Where(l => l.BoxTypeId != null)
+            .GroupBy(l => l.BoxTypeId!.Value)
+            .Select(g => new { g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.Key, x => x.Count);
+    }
+
+    private bool SelectionHasMerged =>
+        grid.Compartments.Any(c => selected.Contains(c.Number) && c.RowSpan * c.ColumnSpan > 1);
+
+    private void New()
+    {
+        editId = null;
+        name = null;
+        description = null;
+        grid = BoxLayout.Grid(4, 6);
+        selected.Clear();
+    }
+
+    private void Select(BoxType type)
+    {
+        editId = type.Id;
+        name = type.Name;
+        description = type.Description;
+        grid = BoxLayout.Parse(type.Layout);
+        selected.Clear();
+    }
+
+    private void Duplicate()
+    {
+        editId = null;
+        name = name + L(" (Kopie)");
+    }
+
+    private void Resize(int rows, int columns)
+    {
+        grid = grid.Resize(rows, columns);
+        selected.Clear();
+    }
+
+    private void Toggle(int number)
+    {
+        if (!selected.Add(number)) selected.Remove(number);
+    }
+
+    private void Merge()
+    {
+        var merged = grid.Merge(selected);
+        if (merged is null)
+        {
+            Snackbar.Add(L("Nur Fächer, die zusammen ein Rechteck bilden, lassen sich zusammenfassen."), Severity.Warning);
+            return;
+        }
+        grid = merged;
+        selected.Clear();
+    }
+
+    private void Split()
+    {
+        // Über die Lage oben links, weil sich die Nummern nach jedem Trennen verschieben.
+        var corners = grid.Compartments.Where(c => selected.Contains(c.Number)).Select(c => (c.Row, c.Column)).ToList();
+        foreach (var (row, column) in corners)
+            grid = grid.Split(grid[row, column]);
+        selected.Clear();
+    }
+
+    private void Reset()
+    {
+        grid = BoxLayout.Grid(grid.Rows, grid.Columns);
+        selected.Clear();
+    }
+
+    private async Task SaveAsync()
+    {
+        var clean = name?.Trim();
+        if (string.IsNullOrEmpty(clean))
+        {
+            Snackbar.Add(L("Name darf nicht leer sein."), Severity.Warning);
+            return;
+        }
+        if (types.Any(t => t.Id != editId && string.Equals(t.Name, clean, StringComparison.CurrentCultureIgnoreCase)))
+        {
+            Snackbar.Add(L("Den Box-Typ \"{0}\" gibt es schon.", clean), Severity.Warning);
+            return;
+        }
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var type = editId is int id ? await db.BoxTypes.FindAsync(id) : null;
+        if (type is null)
+        {
+            type = new BoxType();
+            db.BoxTypes.Add(type);
+        }
+        type.Name = clean;
+        type.Description = string.IsNullOrWhiteSpace(description) ? null : description.Trim();
+        type.Layout = grid.ToString();
+        await db.SaveChangesAsync();
+
+        // Boxen dieses Typs an die neue Aufteilung anpassen – alles oder nichts.
+        var boxes = await db.StorageLocations.Where(l => l.BoxTypeId == type.Id).ToListAsync();
+        var blocked = new List<StorageLocation>();
+        foreach (var box in boxes)
+            blocked.AddRange(await Boxes.ApplyTypeAsync(db, box, type));
+        if (blocked.Count > 0)
+        {
+            await tx.RollbackAsync();
+            var codes = Lager.Codes(await db.StorageLocations.AsNoTracking().ToListAsync());
+            Snackbar.Add(L("Nicht gespeichert: In diesen Fächern liegt noch etwas, sie würden wegfallen: {0}",
+                string.Join(", ", blocked.Select(f => codes.GetValueOrDefault(f.Id) ?? f.Name))), Severity.Warning);
+            return;
+        }
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+
+        Snackbar.Add(boxes.Count > 0
+            ? L("Box-Typ \"{0}\" gespeichert, {1} Boxen angepasst.", clean, boxes.Count)
+            : L("Box-Typ \"{0}\" gespeichert.", clean), Severity.Success);
+        editId = type.Id;
+        await LoadAsync();
+    }
+
+    private async Task DeleteAsync()
+    {
+        if (editId is not int id) return;
+        var count = usage.GetValueOrDefault(id);
+        var message = count > 0
+            ? L("\"{0}\" löschen? {1} Boxen behalten ihre Fächer, aber ohne Raster-Ansicht.", name, count)
+            : L("\"{0}\" löschen?", name);
+        var confirmed = await Dialogs.ShowMessageBoxAsync(L("Box-Typ löschen"), message, yesText: L("Löschen"), cancelText: L("Abbrechen"));
+        if (confirmed != true) return;
+
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await db.StorageLocations.Where(l => l.BoxTypeId == id).ExecuteUpdateAsync(s => s.SetProperty(l => l.BoxTypeId, (int?)null));
+        await db.BoxTypes.Where(t => t.Id == id).ExecuteDeleteAsync();
+        Snackbar.Add(L("\"{0}\" gelöscht.", name), Severity.Info);
+        New();
+        await LoadAsync();
+    }
+}

@@ -51,33 +51,44 @@ else
         <div class="rack-grid" style="grid-template-columns: 3.5rem repeat(@columns, minmax(7.5rem, 1fr))">
             @foreach (var level in levels)
             {
-                var boxes = Lager.Ordered(nodes.Where(n => n.ParentId == level.Id)).ToList();
+                var stacks = Boxes.Stacks(nodes.Where(n => n.ParentId == level.Id));
                 <div class="rack-level">@(level.Number is int n ? L("E {0:00}", n) : level.Name)</div>
-                @if (boxes.Count == 0)
+                @if (stacks.Count == 0)
                 {
                     @Tile(level, columns)
                 }
                 else
                 {
-                    @foreach (var box in boxes)
+                    @foreach (var stack in stacks)
                     {
-                        @Tile(box, 1)
+                        if (stack.Count == 1)
+                        {
+                            @Tile(stack[0], 1)
+                        }
+                        else
+                        {
+                            @* Stapel: oberste Box oben. *@
+                            <div class="rack-stack" title="@L("Stapel aus {0} Boxen", stack.Count)">
+                                @foreach (var box in Enumerable.Reverse(stack))
+                                {
+                                    @Tile(box, 1)
+                                }
+                            </div>
+                        }
                     }
-                    @for (var i = boxes.Count; i < columns; i++)
+                    @for (var i = stacks.Count; i < columns; i++)
                     {
                         <div></div>
                     }
                 }
             }
         </div>
-        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">@L("Oberste Ebene oben. Klick auf eine Box zeigt Inhalt, Mengen und Umbuchen.")</MudText>
+        <MudText Typo="Typo.caption" Class="mud-text-secondary d-block mt-2">@L("Oberste Ebene oben, gestapelte Boxen übereinander. Klick auf eine Box zeigt Inhalt, Fächer, Mengen und Umbuchen.")</MudText>
     }
 }
 
 @code {
     [Parameter] public int? Id { get; set; }
-
-    private record BoxInfo(int Entries, int Pieces, bool Low, List<string> Titles);
 
     private bool loaded;
     private List<StorageLocation> nodes = [];
@@ -86,7 +97,7 @@ else
     private StorageLocation? rack;
     private List<StorageLocation> levels = [];
     private int columns = 1;
-    private Dictionary<int, BoxInfo> info = [];
+    private Dictionary<int, Occupancy> info = [];
     private string? jump;
 
     protected override async Task OnParametersSetAsync()
@@ -102,31 +113,8 @@ else
         {
             // Oberste Ebene oben – wie im echten Regal.
             levels = Lager.Ordered(nodes.Where(n => n.ParentId == rack.Id)).Reverse().ToList();
-            columns = Math.Max(1, levels.Select(l => nodes.Count(n => n.ParentId == l.Id)).DefaultIfEmpty(1).Max());
-
-            var subtree = Tree.SelfAndDescendants(nodes, rack.Id);
-            var stock = await db.StockItems.AsNoTracking()
-                .Where(s => s.StorageLocationId != null && subtree.Contains(s.StorageLocationId.Value))
-                .Select(s => new
-                {
-                    LocationId = s.StorageLocationId!.Value,
-                    s.Quantity,
-                    s.PartVariant!.Part!.Name,
-                    s.PartVariant.Part.Value,
-                    s.PartVariant.MinQuantity,
-                    Total = s.PartVariant.Stock.Sum(x => x.Quantity),
-                })
-                .ToListAsync();
-
-            // Jede Box zählt auch, was in ihren Fächern liegt.
-            info = subtree.ToDictionary(id => id, id =>
-            {
-                var ids = Tree.SelfAndDescendants(nodes, id);
-                var items = stock.Where(s => ids.Contains(s.LocationId) && s.Quantity > 0).ToList();
-                return new BoxInfo(items.Count, items.Sum(s => s.Quantity),
-                    items.Any(s => s.MinQuantity > 0 && s.Total < s.MinQuantity),
-                    items.Select(s => Inventory.Title(s.Name, s.Value)).Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList());
-            });
+            columns = Math.Max(1, levels.Select(l => Boxes.Stacks(nodes.Where(n => n.ParentId == l.Id)).Count).DefaultIfEmpty(1).Max());
+            info = await Boxes.OccupancyAsync(db, nodes, rack.Id);
         }
         loaded = true;
     }
@@ -140,7 +128,7 @@ else
 
     private RenderFragment Tile(StorageLocation node, int span) => __builder =>
     {
-        var i = info.GetValueOrDefault(node.Id) ?? new BoxInfo(0, 0, false, []);
+        var i = info.GetValueOrDefault(node.Id) ?? Occupancy.Empty;
         var css = i.Entries == 0 ? "rack-empty" : i.Low ? "rack-low" : "rack-ok";
         var customName = node.Name != Lager.Label(node) && node.Name != $"{node.Kind} {node.Number}";
         <a class="rack-tile @css" href="@LinkOf(node)" style="grid-column: span @span" title="@string.Join(", ", i.Titles)">
