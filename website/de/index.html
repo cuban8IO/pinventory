@@ -56,7 +56,7 @@
         "downloadUrl": "https://github.com/cuban8IO/pinventory/releases/latest",
         "installUrl": "https://pinventory.cuban8io.net/de/#install",
         "releaseNotes": "https://github.com/cuban8IO/pinventory/blob/main/CHANGELOG.md",
-        "softwareVersion": "1.2.0",
+        "softwareVersion": "1.3.0",
         "softwareHelp": { "@type": "CreativeWork", "url": "https://github.com/cuban8IO/pinventory/blob/main/README.de.md" },
         "codeRepository": "https://github.com/cuban8IO/pinventory",
         "applicationCategory": "BusinessApplication",
@@ -73,7 +73,7 @@
           "https://pinventory.cuban8io.net/screenshots/de/project.png"
         ],
         "featureList": [
-          "Regale, Boxen und druckbare QR-Etiketten",
+          "Regale, gestapelte Boxen, Fächer und druckbare QR-Etiketten",
           "Scannen von DataMatrix- und QR-Codes auf Händler-Tüten",
           "Mouser-Abfrage mit Preisen, Datenblättern und nächtlicher Aktualisierung",
           "Projekte mit Stückliste, Verfügbarkeit und Kosten",
@@ -140,7 +140,7 @@
     <section class="hero" id="top">
       <div class="wrap hero-grid">
         <div class="hero-copy">
-          <a class="eyebrow" id="version-link" href="https://github.com/cuban8IO/pinventory/releases/latest" rel="noopener"><span class="dot"></span> <span id="version-badge">v1.2.0 · kostenlos &amp; Open Source</span></a>
+          <a class="eyebrow" id="version-link" href="https://github.com/cuban8IO/pinventory/releases/latest" rel="noopener"><span class="dot"></span> <span id="version-badge">v1.3.0 · kostenlos &amp; Open Source</span></a>
           <h1>Wissen, was in jeder Box deiner <span class="grad">Werkstatt&nbsp;liegt.</span></h1>
           <p class="lead">
             Pinventory ist eine selbst gehostete Lagerverwaltung für Elektronik-Bauteile. Tüte scannen, in eine
@@ -289,10 +289,11 @@
           <article class="row reveal">
             <div class="row-copy">
               <span class="badge">Lagerorte</span>
-              <h3>Regale, Boxen und QR-Etiketten</h3>
-              <p>Ein Regal mit allen Ebenen und Boxen in einem Schritt anlegen. Die Regalansicht zeigt auf einen Blick, welche Boxen belegt, leer oder nachzubestellen sind.</p>
+              <h3>Regale, Boxen, Fächer und QR-Etiketten</h3>
+              <p>Ein Regal mit allen Ebenen und Boxen in einem Schritt anlegen – auch mit gestapelten Boxen und Boxen mit Fächern. Die Regalansicht zeigt auf einen Blick, welche Boxen belegt, leer oder nachzubestellen sind.</p>
               <ul class="checks">
                 <li>Lagernummern wie <code>1-02-03</code> – automatisch durchnummeriert</li>
+                <li>Gestapelte Boxen und Box-Typen mit eigenem Fach-Raster, z.B. <code>1-02-03-05</code></li>
                 <li>Druckbare QR-Etiketten, die die Box-Seite auf dem Handy öffnen</li>
                 <li>Umbuchen zwischen Boxen und lückenloses Buchungsprotokoll</li>
               </ul>
@@ -438,7 +439,7 @@
           <p class="kicker">Installation</p>
           <h2 id="install-title">In einer Minute startklar</h2>
           <p class="section-lead">
-            Aktuelle Version: <a id="release-link" href="https://github.com/cuban8IO/pinventory/releases/latest" rel="noopener"><b id="release-version">v1.2.0</b></a><span id="release-date"></span>
+            Aktuelle Version: <a id="release-link" href="https://github.com/cuban8IO/pinventory/releases/latest" rel="noopener"><b id="release-version">v1.3.0</b></a><span id="release-date"></span>
             · <a href="https://github.com/cuban8IO/pinventory/blob/main/CHANGELOG.md" rel="noopener">Changelog</a>
           </p>
         </header>
@@ -470,7 +471,7 @@ update --dev    <span class="c"># aktueller Entwicklungsstand</span></code></pre
 docker compose up -d</code></pre><button class="copy" type="button">Kopieren</button></div>
           <h3>Aktualisieren</h3>
           <div class="code"><pre><code>docker compose pull &amp;&amp; docker compose up -d</code></pre><button class="copy" type="button">Kopieren</button></div>
-          <p class="muted">Tags: <code>latest</code> (Version) · <code>1.2.0</code> (feste Version) · <code>dev</code> (Entwicklungsstand). Deutsche Startdaten für eine neue Datenbank: <code>Pinventory__StarterDataLanguage=de</code></p>
+          <p class="muted">Tags: <code>latest</code> (Version) · <code>1.3.0</code> (feste Version) · <code>dev</code> (Entwicklungsstand). Deutsche Startdaten für eine neue Datenbank: <code>Pinventory__StarterDataLanguage=de</code></p>
         </div>
 
         <div class="panel" role="tabpanel" id="panel-linux" aria-labelledby="tab-linux" hidden>
@@ -496,7 +497,7 @@ dotnet run --project src/Pinventory --launch-profile http</code></pre><button cl
 
         <ol class="steps">
           <li class="reveal"><b>Öffnen:</b> <code>http://&lt;host&gt;:5285</code> aufrufen und das Administrator-Konto anlegen.</li>
-          <li class="reveal"><b>Regal anlegen</b> unter Lagerorte – Ebenen und Boxen werden durchnummeriert.</li>
+          <li class="reveal"><b>Regal anlegen</b> unter Lagerorte – Ebenen und Boxen werden durchnummeriert. Unterteilte Boxen bekommen einen Box-Typ mit ihren Fächern.</li>
           <li class="reveal"><b>Mouser-Schlüssel eintragen</b> unter Einstellungen – kostenlos im Mouser API Hub.</li>
           <li class="reveal"><b>Einlagern</b> per Scan oder Schnellerfassung, dann QR-Etiketten für die Boxen drucken.</li>
         </ol>
