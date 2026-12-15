@@ -15,7 +15,7 @@ namespace Pinventory.Data.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.16");
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRole", b =>
                 {
@@ -248,6 +248,35 @@ namespace Pinventory.Data.Migrations
                     b.HasIndex("CategoryId", "SortOrder");
 
                     b.ToTable("AttributeDefinitions");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.BoxType", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Layout")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("TEXT")
+                        .UseCollation("NOCASE");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Name")
+                        .IsUnique();
+
+                    b.ToTable("BoxTypes");
                 });
 
             modelBuilder.Entity("Pinventory.Data.Category", b =>
@@ -891,6 +920,9 @@ namespace Pinventory.Data.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("BoxTypeId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Description")
                         .HasMaxLength(500)
                         .HasColumnType("TEXT");
@@ -909,7 +941,12 @@ namespace Pinventory.Data.Migrations
                     b.Property<int?>("ParentId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("Slot")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("BoxTypeId");
 
                     b.HasIndex("ParentId", "Name");
 
@@ -1218,10 +1255,17 @@ namespace Pinventory.Data.Migrations
 
             modelBuilder.Entity("Pinventory.Data.StorageLocation", b =>
                 {
+                    b.HasOne("Pinventory.Data.BoxType", "BoxType")
+                        .WithMany("Boxes")
+                        .HasForeignKey("BoxTypeId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.HasOne("Pinventory.Data.StorageLocation", "Parent")
                         .WithMany("Children")
                         .HasForeignKey("ParentId")
                         .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("BoxType");
 
                     b.Navigation("Parent");
                 });
@@ -1229,6 +1273,11 @@ namespace Pinventory.Data.Migrations
             modelBuilder.Entity("Pinventory.Data.AttributeDefinition", b =>
                 {
                     b.Navigation("Values");
+                });
+
+            modelBuilder.Entity("Pinventory.Data.BoxType", b =>
+                {
+                    b.Navigation("Boxes");
                 });
 
             modelBuilder.Entity("Pinventory.Data.Category", b =>

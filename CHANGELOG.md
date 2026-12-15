@@ -5,6 +5,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- **Stacked boxes:** a box can get a *position* on its level. Boxes with the same position are stacked (lowest number at
+  the bottom) and appear on top of each other in the shelf view; boxes without a position stand alone as before. The
+  location codes do not change. The shelf wizard can stack a number of boxes per position right away.
+- **Box types:** templates for boxes with their compartment layout – a grid of rows and columns in which neighbouring
+  compartments can be merged into larger ones. Assigning a type to a box creates its compartments (numbered row by row
+  from the top left, e.g. `1-02-03-05`); the box page shows them as a grid coloured by occupancy, and a compartment's page
+  shows where it sits in the box. Changing a type updates all its boxes, but never removes a compartment that still holds
+  parts. In the location list, the compartments of typed boxes are folded into their box.
+
 ### Changed
 
 - **Website:** new design with a section per main feature (part page, label scanning, locations, projects), a light

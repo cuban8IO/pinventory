@@ -3,6 +3,7 @@
 @inject IDbContextFactory<PinventoryDbContext> DbFactory
 @inject IDialogService Dialogs
 @inject NavigationManager Nav
+@inject ISnackbar Snackbar
 
 @* Seite eines Lagerorts – Ziel der QR-Etiketten, daher auch fürs Handy gedacht. *@
 
@@ -50,6 +51,50 @@ else
         <MudButton Href="@($"labels?root={location.Id}")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.QrCode2">@L("Etikett")</MudButton>
         <MudButton Href="@($"movements?location={location.Id}")" Variant="Variant.Outlined" StartIcon="@Icons.Material.Filled.History">@L("Buchungen")</MudButton>
     </div>
+
+    @if (location.Kind == LocationKind.Box)
+    {
+        <MudPaper Outlined="true" Class="pa-3 mb-4">
+            <div class="d-flex align-center flex-wrap gap-3">
+                <MudSelect T="int?" Value="location.BoxTypeId" ValueChanged="ChangeTypeAsync" Label="@L("Box-Typ")" Placeholder="@L("ohne Fach-Raster")"
+                           Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" Style="min-width: 16rem; max-width: 22rem"
+                           ToStringFunc="@(id => boxTypes.FirstOrDefault(t => t.Id == id)?.Name ?? "")">
+                    @foreach (var t in boxTypes)
+                    {
+                        <MudSelectItem T="int?" Value="t.Id">@t.Name <span class="mud-text-secondary">· @BoxLayout.Parse(t.Layout).Summary</span></MudSelectItem>
+                    }
+                </MudSelect>
+                <MudNumericField T="int?" Value="location.Slot" ValueChanged="ChangeSlotAsync" Label="@L("Stellplatz")" Min="1" Max="99"
+                                 Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 9rem" DebounceInterval="600" />
+                <MudText Typo="Typo.caption" Class="mud-text-secondary" Style="max-width: 24rem">
+                    @if (stackmates.Count > 0)
+                    {
+                        @L("Gestapelt mit {0}.", string.Join(", ", stackmates.Select(Lager.Label)))
+                    }
+                    else
+                    {
+                        @L("Boxen mit demselben Stellplatz stehen in der Regalansicht übereinander.")
+                    }
+                </MudText>
+                <MudSpacer />
+                <MudButton Href="box-types" Variant="Variant.Text" Size="Size.Small" StartIcon="@Icons.Material.Filled.Apps">@L("Box-Typen")</MudButton>
+            </div>
+        </MudPaper>
+    }
+
+    @if (gridBox is not null && gridLayout is not null)
+    {
+        @if (gridBox.Id != location.Id)
+        {
+            <MudText Typo="Typo.subtitle2" Class="mb-1">
+                @L("Lage in") <MudLink Href="@LinkOf(gridBox)">@(codes.GetValueOrDefault(gridBox.Id) ?? gridBox.Name)</MudLink>
+            </MudText>
+        }
+        <div class="mb-4" style="max-width: @(gridBox.Id == location.Id ? "none" : "36rem")">
+            <BoxGrid Layout="gridLayout" Compartments="gridCompartments" Info="gridInfo" Link="LinkOf" CurrentId="location.Id"
+                     MinWidth="@(gridBox.Id == location.Id ? "5.5rem" : "2.5rem")" />
+        </div>
+    }
 
     @if (children.Count > 0)
     {
@@ -122,22 +167,104 @@ else
     private List<StorageLocation> children = [];
     private List<StockItem> stock = [];
 
-    protected override async Task OnParametersSetAsync()
+    // Box: Typ, Stapel und Fach-Raster (auf der Seite eines Fachs das Raster der Box drumherum).
+    private List<BoxType> boxTypes = [];
+    private List<StorageLocation> stackmates = [];
+    private StorageLocation? gridBox;
+    private BoxLayout? gridLayout;
+    private Dictionary<int, StorageLocation> gridCompartments = [];
+    private Dictionary<int, Occupancy> gridInfo = [];
+
+    protected override async Task OnParametersSetAsync() => await LoadAsync(Id, Code);
+
+    private async Task LoadAsync(int? id, string? code)
     {
         await using var db = await DbFactory.CreateDbContextAsync();
         nodes = await db.StorageLocations.AsNoTracking().ToListAsync();
         codes = Lager.Codes(nodes);
         entries = Lager.Entries(nodes);
 
-        location = Id is int id ? nodes.FirstOrDefault(n => n.Id == id) : Lager.FindByCode(nodes, Code);
+        location = id is int i ? nodes.FirstOrDefault(n => n.Id == i) : Lager.FindByCode(nodes, code);
         notFound = location is null;
         if (location is null) return;
 
         lagerCode = codes.GetValueOrDefault(location.Id);
-        rack = Tree.SelfAndAncestors(nodes, location.Id).Select(i => nodes.First(n => n.Id == i))
+        rack = Tree.SelfAndAncestors(nodes, location.Id).Select(n => nodes.First(x => x.Id == n))
             .FirstOrDefault(n => n.Kind == LocationKind.Regal);
         children = Lager.Ordered(nodes.Where(n => n.ParentId == location.Id)).ToList();
+
+        var current = location;
+        stackmates = current.Slot is int slot
+            ? Lager.Ordered(nodes.Where(n => n.ParentId == current.ParentId && n.Slot == slot && n.Id != current.Id)).ToList()
+            : [];
+        boxTypes = location.Kind == LocationKind.Box
+            ? (await db.BoxTypes.AsNoTracking().ToListAsync()).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).ToList()
+            : [];
+
+        var parent = nodes.FirstOrDefault(n => n.Id == location.ParentId);
+        gridBox = location.BoxTypeId is not null ? location
+            : location.Kind == LocationKind.Fach && parent?.BoxTypeId is not null ? parent : null;
+        var type = gridBox is null ? null : await db.BoxTypes.AsNoTracking().FirstOrDefaultAsync(t => t.Id == gridBox.BoxTypeId);
+        if (gridBox is not null && type is not null)
+        {
+            var box = gridBox;
+            var layout = gridLayout = BoxLayout.Parse(type.Layout);
+            gridCompartments = nodes.Where(n => n.ParentId == box.Id && n.Kind == LocationKind.Fach && n.Number is not null)
+                .GroupBy(n => n.Number!.Value).ToDictionary(g => g.Key, g => g.First());
+            gridInfo = await Boxes.OccupancyAsync(db, nodes, box.Id);
+            // Fächer im Raster nicht noch einmal als Chips zeigen.
+            if (box.Id == location.Id)
+                children = children.Where(c => !gridCompartments.ContainsValue(c) || c.Number > layout.Count).ToList();
+        }
+        else
+        {
+            gridBox = null;
+            gridLayout = null;
+        }
+
         await LoadStockAsync(db);
+    }
+
+    private async Task ChangeTypeAsync(int? typeId)
+    {
+        if (location is null || typeId == location.BoxTypeId) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        var type = typeId is int t ? await db.BoxTypes.FindAsync(t) : null;
+        if (type is not null)
+        {
+            var count = BoxLayout.Parse(type.Layout).Count;
+            var surplus = nodes.Count(n => n.ParentId == location.Id && n.Kind == LocationKind.Fach && n.Number > count);
+            if (surplus > 0)
+            {
+                var confirmed = await Dialogs.ShowMessageBoxAsync(L("Box-Typ ändern"),
+                    L("\"{0}\" hat {1} Fächer. {2} überzählige Fächer werden entfernt, wenn sie leer sind.", type.Name, count, surplus),
+                    yesText: L("Ändern"), cancelText: L("Abbrechen"));
+                if (confirmed != true) return;
+            }
+        }
+
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var box = await db.StorageLocations.FirstAsync(l => l.Id == location.Id);
+        var blocked = await Boxes.ApplyTypeAsync(db, box, type);
+        if (blocked.Count > 0)
+        {
+            await tx.RollbackAsync();
+            Snackbar.Add(L("Nicht geändert: In diesen Fächern liegt noch etwas, sie würden wegfallen: {0}",
+                string.Join(", ", blocked.Select(f => codes.GetValueOrDefault(f.Id) ?? f.Name))), Severity.Warning);
+            return;
+        }
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        await LoadAsync(location.Id, null);
+    }
+
+    private async Task ChangeSlotAsync(int? slot)
+    {
+        if (location is null || slot == location.Slot) return;
+        if (slot is < 1 or > 99) return;
+        await using var db = await DbFactory.CreateDbContextAsync();
+        await db.StorageLocations.Where(l => l.Id == location.Id).ExecuteUpdateAsync(s => s.SetProperty(l => l.Slot, slot));
+        await LoadAsync(location.Id, null);
     }
 
     private async Task LoadStockAsync(PinventoryDbContext db)

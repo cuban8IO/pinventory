@@ -9,6 +9,7 @@
     <MudText Typo="Typo.h4">@L("Lagerorte")</MudText>
     <MudSpacer />
     <MudButton Href="racks" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.GridView">@L("Regalansicht")</MudButton>
+    <MudButton Href="box-types" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Apps">@L("Box-Typen")</MudButton>
     <MudButton Href="labels" Variant="Variant.Outlined" Color="Color.Primary" StartIcon="@Icons.Material.Filled.QrCode2">@L("Etiketten")</MudButton>
 </div>
 <MudText Typo="Typo.body2" Class="mud-text-secondary mb-4">
@@ -28,18 +29,40 @@
                     <MudTextField @bind-Value="rackDescription" Label="@L("Beschreibung")" Placeholder="@L("z.B. Hauptlager, Projektlager")"
                                   Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
-                <MudItem xs="6">
+                <MudItem xs="4">
                     <MudNumericField T="int" @bind-Value="rackLevels" Label="@L("Ebenen")" Min="1" Max="30" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
-                <MudItem xs="6">
+                <MudItem xs="4">
                     <MudNumericField T="int" @bind-Value="rackBoxes" Label="@L("Boxen je Ebene")" Min="0" Max="50" Variant="Variant.Outlined" Margin="Margin.Dense" />
                 </MudItem>
-                <MudItem xs="12" Class="d-flex align-center gap-3">
+                <MudItem xs="4">
+                    <MudNumericField T="int" @bind-Value="rackStack" Label="@L("Boxen je Stapel")" Min="1" Max="10" Variant="Variant.Outlined" Margin="Margin.Dense"
+                                     HelperText="@(rackStack > 1 ? null : L("1 = nicht gestapelt"))" />
+                </MudItem>
+                <MudItem xs="12">
+                    <MudSelect T="int?" @bind-Value="rackBoxType" Label="@L("Box-Typ")" Placeholder="@L("ohne Fach-Raster")" Clearable="true"
+                               Variant="Variant.Outlined" Margin="Margin.Dense" Dense="true" ToStringFunc="@(id => boxTypes.FirstOrDefault(t => t.Id == id)?.Name ?? "")"
+                               HelperText="@(boxTypes.Count == 0 ? L("Box-Typen mit Fach-Aufteilung unter „Box-Typen“ anlegen.") : null)">
+                        @foreach (var t in boxTypes)
+                        {
+                            <MudSelectItem T="int?" Value="t.Id">@t.Name <span class="mud-text-secondary">· @BoxLayout.Parse(t.Layout).Summary</span></MudSelectItem>
+                        }
+                    </MudSelect>
+                </MudItem>
+                <MudItem xs="12" Class="d-flex align-center flex-wrap gap-3">
                     <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="CreateRackAsync">
                         @L("Regal {0} anlegen", rackNumber)
                     </MudButton>
                     <MudText Typo="Typo.caption" Class="mud-text-secondary">
                         @L("{0} Ebenen × {1} Boxen", rackLevels, rackBoxes) → @rackNumber-01-01 … @rackNumber-@rackLevels.ToString("00")-@Math.Max(rackBoxes, 1).ToString("00")
+                        @if (rackStack > 1 && rackBoxes > 1)
+                        {
+                            <span> · @L("{0} Stapel je Ebene", (rackBoxes + rackStack - 1) / rackStack)</span>
+                        }
+                        @if (RackType is BoxType type)
+                        {
+                            <span> · @L("{0} Fächer je Box", BoxLayout.Parse(type.Layout).Count)</span>
+                        }
                     </MudText>
                 </MudItem>
             </MudGrid>
@@ -105,7 +128,7 @@ else
             </tr>
         </thead>
         <tbody>
-            @foreach (var e in entries)
+            @foreach (var e in entries.Where(x => !InTypedBox(x.Node)))
             {
                 var node = e.Node;
                 if (editId == node.Id)
@@ -121,6 +144,11 @@ else
                                     }
                                 </MudSelect>
                                 <MudTextField @bind-Value="editName" Label="@L("Name")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 12rem" AutoFocus="true" />
+                                @if (editKind == LocationKind.Box)
+                                {
+                                    <MudNumericField T="int?" @bind-Value="editSlot" Label="@L("Stellplatz")" Min="1" Max="99" Clearable="true" Variant="Variant.Outlined" Margin="Margin.Dense" Style="width: 8rem"
+                                                     HelperText="@L("gleich = gestapelt")" />
+                                }
                                 <MudTextField @bind-Value="editDescription" Label="@L("Beschreibung")" Variant="Variant.Outlined" Margin="Margin.Dense" Style="min-width: 14rem" />
                                 <MudSelect T="int?" @bind-Value="editParentId" Label="@L("unterhalb von")" Placeholder="@L("oberste Ebene")" Variant="Variant.Outlined"
                                            Margin="Margin.Dense" Clearable="true" Dense="true" ToStringFunc="PathOf" Style="min-width: 16rem">
@@ -158,7 +186,19 @@ else
                                 <MudLink Href="@($"locations/{node.Id}")" Typo="@(e.Depth == 0 ? Typo.subtitle2 : Typo.body2)">@node.Name</MudLink>
                             </div>
                         </td>
-                        <td><MudText Typo="Typo.body2" Class="mud-text-secondary">@EnumText(node.Kind)</MudText></td>
+                        <td>
+                            <MudText Typo="Typo.body2" Class="mud-text-secondary">
+                                @EnumText(node.Kind)
+                                @if (node.BoxTypeId is int typeId && boxTypes.FirstOrDefault(t => t.Id == typeId) is BoxType boxType)
+                                {
+                                    <span> · @boxType.Name</span>
+                                }
+                                @if (node.Slot is int slot)
+                                {
+                                    <span> · @L("Stellplatz {0}", slot)</span>
+                                }
+                            </MudText>
+                        </td>
                         <td><MudText Typo="Typo.body2" Class="mud-text-secondary">@node.Description</MudText></td>
                         <td style="text-align: right">
                             @if (total > 0)
@@ -207,6 +247,10 @@ else
     private string? rackDescription;
     private int rackLevels = 4;
     private int rackBoxes = 5;
+    private int rackStack = 1;
+    private int? rackBoxType;
+    private List<BoxType> boxTypes = [];
+    private BoxType? RackType => boxTypes.FirstOrDefault(t => t.Id == rackBoxType);
 
     // Einzelner Ort
     private int? newParentId;
@@ -221,6 +265,7 @@ else
     private int? editParentId;
     private int? editNumber;
     private LocationKind editKind;
+    private int? editSlot;
     private HashSet<int> editExcluded = [];
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
@@ -233,6 +278,7 @@ else
             .GroupBy(s => s.StorageLocationId!.Value)
             .Select(g => new { g.Key, Count = g.Count() })
             .ToDictionaryAsync(x => x.Key, x => x.Count);
+        boxTypes = (await db.BoxTypes.AsNoTracking().ToListAsync()).OrderBy(t => t.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
         entries = Lager.Entries(nodes);
         codes = Lager.Codes(nodes);
         rackNumber = NextNumber(null);
@@ -241,6 +287,10 @@ else
 
     private string Display(StorageLocation n) => codes.TryGetValue(n.Id, out var c) ? $"{c} · {n.Name}" : n.Name;
     private string PathOf(int? id) => id is int i ? entries.FirstOrDefault(e => e.Node.Id == i)?.Path ?? "" : "";
+
+    /// <summary>Fächer einer Box mit Box-Typ – die zeigt die Box-Seite als Raster, in der Liste würden sie nur Platz kosten.</summary>
+    private bool InTypedBox(StorageLocation node) =>
+        node.Kind == LocationKind.Fach && nodes.FirstOrDefault(n => n.Id == node.ParentId)?.BoxTypeId is not null;
 
     private int TotalCount(int id) => Tree.SelfAndDescendants(nodes, id).Sum(i => directCounts.GetValueOrDefault(i));
 
@@ -280,11 +330,24 @@ else
             Kind = LocationKind.Regal, Number = rackNumber, Name = L("Regal {0}", rackNumber),
             Description = string.IsNullOrWhiteSpace(rackDescription) ? null : rackDescription.Trim(),
         };
+        var type = RackType;
+        var compartments = type is null ? 0 : BoxLayout.Parse(type.Layout).Count;
         for (var level = 1; level <= rackLevels; level++)
         {
             var ebene = new StorageLocation { Kind = LocationKind.Ebene, Number = level, Name = L("Ebene {0}", level) };
-            for (var box = 1; box <= rackBoxes; box++)
-                ebene.Children.Add(new StorageLocation { Kind = LocationKind.Box, Number = box, Name = L("Box {0}", box) });
+            for (var number = 1; number <= rackBoxes; number++)
+            {
+                // Je "rackStack" Boxen teilen sich einen Stellplatz, z.B. Box 1+2 auf Stellplatz 1, Box 3+4 auf Stellplatz 2.
+                var box = new StorageLocation
+                {
+                    Kind = LocationKind.Box, Number = number, Name = L("Box {0}", number),
+                    Slot = rackStack > 1 ? (number - 1) / rackStack + 1 : null,
+                    BoxTypeId = type?.Id,
+                };
+                for (var fach = 1; fach <= compartments; fach++)
+                    box.Children.Add(new StorageLocation { Kind = LocationKind.Fach, Number = fach, Name = L("Fach {0}", fach) });
+                ebene.Children.Add(box);
+            }
             rack.Children.Add(ebene);
         }
         db.StorageLocations.Add(rack);
@@ -324,6 +387,7 @@ else
         editParentId = node.ParentId;
         editNumber = node.Number;
         editKind = node.Kind;
+        editSlot = node.Slot;
         // Ein Ort darf nicht unter sich selbst oder einen eigenen Unterort verschoben werden.
         editExcluded = Tree.SelfAndDescendants(nodes, node.Id);
     }
@@ -351,6 +415,7 @@ else
             node.ParentId = editParentId;
             node.Number = editNumber;
             node.Kind = editKind;
+            node.Slot = editKind == LocationKind.Box ? editSlot : null;
             await db.SaveChangesAsync();
         }
         editId = null;
