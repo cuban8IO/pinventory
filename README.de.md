@@ -24,7 +24,8 @@
   Hersteller, Teilenummer, Mouser-Nr., Datenblatt und Mindestbestand – gelagert an beliebig vielen Lagerorten.
 - **Schnellerfassung** – ganze Sortimente nur mit der Tastatur einlagern. Dubletten werden schon beim Tippen erkannt.
 - **Regale, Ebenen und Boxen** mit Lagernummern wie `1-02-03`, **Regalansicht**, druckbaren **QR-Etiketten** und einer
-  **Box-Seite** fürs Handy – Etikett scannen und sehen, was drin ist.
+  **Box-Seite** fürs Handy – Etikett scannen und sehen, was drin ist. **Gestapelte Boxen** und **Box-Typen** mit eigenem
+  Fach-Raster (z.B. `1-02-03-05`) für unterteilte Sortimentskästen.
 - **Mouser-Anbindung** – Teilenummer tippen, `F2`: Kategorie, Wert, Eigenschaften (z.B. 10 kΩ, 1 %, 0,125 W,
   Dickschicht), Bauform, Hersteller, Datenblatt, Preisstaffeln, Bestand, Lieferzeit, Lebenszyklus und mehr werden
   übernommen. Mit **Preisverlauf** und nächtlicher Aktualisierung.

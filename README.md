@@ -31,7 +31,8 @@
   part number, Mouser number, datasheet and minimum stock, stored in any number of locations.
 - **Quick add** – stock in whole assortments by keyboard only. Duplicates are detected while you type.
 - **Shelves, levels and boxes** with location codes like `1-02-03`, a visual **shelf view**, printable **QR labels**
-  and a mobile **box page** – scan a label with your phone and see what's inside.
+  and a mobile **box page** – scan a label with your phone and see what's inside. **Stacked boxes** and **box types**
+  with their own compartment grid (e.g. `1-02-03-05`) for divided assortment boxes.
 - **Mouser integration** – type a part number, press `F2`: category, value, attributes (e.g. 10 kΩ, 1 %, 0.125 W, thick
   film), package, manufacturer, datasheet, price breaks, stock, lead time, lifecycle and more are filled in.
   **Price history** and a nightly refresh included. Datasheets and product images are copied into the data folder;

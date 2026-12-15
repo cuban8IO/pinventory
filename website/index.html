@@ -73,7 +73,7 @@
           "https://pinventory.cuban8io.net/screenshots/project.png"
         ],
         "featureList": [
-          "Shelves, boxes and printable QR labels",
+          "Shelves, stacked boxes, compartments and printable QR labels",
           "Scanning of DataMatrix and QR codes on distributor bags",
           "Mouser lookup with prices, datasheets and nightly refresh",
           "Projects with bill of materials, availability and cost",
@@ -288,10 +288,11 @@
           <article class="row reveal">
             <div class="row-copy">
               <span class="badge">Locations</span>
-              <h3>Shelves, boxes and QR labels</h3>
-              <p>Create a shelf with all its levels and boxes in one step. The shelf view shows at a glance which boxes are full, empty or need reordering.</p>
+              <h3>Shelves, boxes, compartments and QR labels</h3>
+              <p>Create a shelf with all its levels and boxes in one step – stacked boxes and boxes with compartments included. The shelf view shows at a glance which boxes are full, empty or need reordering.</p>
               <ul class="checks">
                 <li>Location codes like <code>1-02-03</code> – numbered for you</li>
+                <li>Stacked boxes and box types with their own compartment grid, e.g. <code>1-02-03-05</code></li>
                 <li>Printable QR labels that open the box page on your phone</li>
                 <li>Transfers between boxes and a complete movement log</li>
               </ul>
@@ -495,7 +496,7 @@ dotnet run --project src/Pinventory --launch-profile http</code></pre><button cl
 
         <ol class="steps">
           <li class="reveal"><b>Open</b> <code>http://&lt;host&gt;:5285</code> and create the administrator account.</li>
-          <li class="reveal"><b>Create a shelf</b> under Locations – levels and boxes are numbered for you.</li>
+          <li class="reveal"><b>Create a shelf</b> under Locations – levels and boxes are numbered for you. Divided boxes get a box type with their compartments.</li>
           <li class="reveal"><b>Add your Mouser key</b> under Settings – free from the Mouser API Hub.</li>
           <li class="reveal"><b>Stock in</b> by scanning or with Quick add, then print QR labels for your boxes.</li>
         </ol>
