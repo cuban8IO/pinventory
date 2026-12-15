@@ -1,0 +1,47 @@
+{
+  "name": "Pinventory",
+  "slug": "pinventory",
+  "categories": [
+    25
+  ],
+  "date_created": "2026-12-12",
+  "type": "ct",
+  "updateable": true,
+  "privileged": false,
+  "interface_port": 5285,
+  "documentation": "https://github.com/cuban8IO/pinventory#readme",
+  "website": "https://pinventory.cuban8io.net/",
+  "repository": "https://github.com/cuban8IO/pinventory",
+  "architectures": ["amd64"],
+  "platforms": ["pve"],
+  "logo": "https://cdn.jsdelivr.net/gh/cuban8IO/pinventory@main/website/assets/logo.svg",
+  "description": "Pinventory is an inventory for electronic components: shelves and boxes with QR labels, scanning of distributor bag labels, Mouser lookup with prices and datasheets, and projects with BOM import from KiCad and JLCPCB. English and German.",
+  "install_methods": [
+    {
+      "type": "default",
+      "script": "ct/pinventory.sh",
+      "config_path": "/opt/pinventory_data/.env",
+      "resources": {
+        "cpu": 1,
+        "ram": 1024,
+        "hdd": 4,
+        "os": "Debian",
+        "version": "13"
+      }
+    }
+  ],
+  "default_credentials": {
+    "username": null,
+    "password": null
+  },
+  "notes": [
+    {
+      "text": "The first visit opens the setup page for the administrator account. It asks for the setup code from /opt/pinventory_data/setup-code.txt inside the container.",
+      "type": "info"
+    },
+    {
+      "text": "Data (SQLite database, datasheets, images) lives in /opt/pinventory_data. Settings → Backup downloads it as a ZIP file.",
+      "type": "info"
+    }
+  ]
+}
